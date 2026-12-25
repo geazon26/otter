@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>La Vallée des Loutres</title>
+<meta name="claude:search" content="La Vallée des Loutres est un jeu de vie en 3D dans le navigateur où l'on incarne une loutre cendrée d'Asie. On nage dans une rivière, un étang et la mer, on chasse des poissons, on parle aux autres loutres et on remplit leurs missions. Jeu d'exploration paisible, simulateur de loutre.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f6f1e4;--panel:rgba(46,32,22,.72);--line:rgba(255,240,210,.22);--gold:#ffd479;--leaf:#8fd18a;--water:#62d0e0;--coral:#ff8f70;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#10292c;color:var(--ink);font-family:Fredoka,ui-rounded,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none}
+input,textarea{font-family:inherit;user-select:text;-webkit-user-select:text}
+textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:10px;border-radius:14px;border:1px solid var(--line);background:rgba(8,28,32,.75);color:var(--ink);font-size:16px;line-height:1.3;word-break:break-all;resize:none;touch-action:pan-y;pointer-events:auto}
+.link{display:block;margin:10px auto 0;padding:6px 10px;font-size:14px;text-decoration:underline;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+#codeMsg{margin:0 auto 8px!important;min-height:1.4em;color:var(--gold)}
+#title.coding p:not(#codeMsg),#title.coding>div>button{display:none}
+.hidden{display:none!important}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<style>
+#title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--st) + 7vh) 20px calc(var(--sb) + 5vh);text-align:center;background:linear-gradient(180deg,rgba(9,30,36,.55),rgba(9,30,36,0) 34%,rgba(9,30,36,0) 60%,rgba(9,30,36,.72));z-index:30;transition:opacity .8s}
+#title.out{opacity:0;pointer-events:none}
+#title h1{font-weight:700;font-size:min(clamp(40px,10vw,92px),13vh);line-height:.95;text-shadow:0 4px 0 rgba(20,50,50,.45),0 12px 40px rgba(0,0,0,.45);letter-spacing:.5px;text-wrap:balance}
+#title h1 span{display:block;font-size:.34em;font-weight:500;color:var(--gold);letter-spacing:5px;text-transform:uppercase;margin-bottom:10px}
+#title p{max-width:520px;font-size:16px;line-height:1.45;text-shadow:0 2px 10px rgba(0,0,0,.6);margin:0 auto 16px}
+.big{font-size:19px;font-weight:600;padding:14px 34px;border-radius:40px;background:linear-gradient(180deg,#ffdf96,#f5a94f);color:#3b230e;box-shadow:0 5px 0 #a8612a,0 12px 30px rgba(0,0,0,.35);margin:6px}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 #a8612a}
+.big.alt{background:linear-gradient(180deg,#e9f6f0,#b8dcd2);color:#123a38;box-shadow:0 5px 0 #5f9187}
+#title .big[disabled]{opacity:.55}
+</style>
+<div id="duo" class="hidden"><div id="duoTop"><b id="duoCount"></b><span id="duoText"></span></div><div id="duoMsg"></div><button id="duoHop" type="button">Hop !</button><button id="duoQuit" class="pill" type="button">Arrêter</button></div>
+<div id="cine" class="hidden">
+  <div id="cineBox"><b id="cineWho"></b><span id="cineText"></span><small>Touche pour continuer</small></div>
+  <div id="cineEnd" class="hidden"><h2>Fin</h2><p>Aty, Ui et toi avez partagé le meilleur saumon du monde.</p><button class="pill" id="cineBtn" type="button">Continuer à explorer</button></div>
+</div>
+<div id="title">
+  <h1><span>Une vie de loutre cendrée</span>La Vallée<br>des Loutres</h1>
+  <div>
+    <p>Aty et Ui ont disparu en cherchant le meilleur saumon du monde. Deviens une grande loutre et retrouve-les dans la rivière magique.</p>
+    <button class="big" id="btnContinue" type="button" hidden>Reprendre</button>
+    <button class="big" id="btnNew" type="button" disabled>La rivière se réveille…</button>
+    <button class="link" id="btnCode" type="button" hidden>J’ai un code de sauvegarde</button>
+    <div id="codeBox" class="hidden"><textarea id="codeIn" class="code" rows="3" placeholder="Colle ton code ici" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><p id="codeMsg"></p><button class="big" id="btnLoad" type="button">Reprendre avec ce code</button><button class="link" id="btnBack" type="button">Retour</button></div>
+  </div>
+</div>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#hud>*{pointer-events:auto}
+#status{position:absolute;left:calc(var(--sl) + 10px);top:calc(var(--st) + 10px);padding:9px 12px;width:178px;font-size:12px}
+#status b{font-size:14px;font-weight:600;display:block;margin-bottom:2px}
+#status small{color:var(--gold);font-size:11px}
+.bar{display:flex;align-items:center;gap:6px;margin-top:5px}
+.bar em{font-style:normal;width:46px;opacity:.85}
+.bar i{flex:1;height:8px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
+.bar i s{display:block;height:100%;width:100%;border-radius:5px;transition:width .2s}
+#mm{position:absolute;right:calc(var(--sr) + 10px);top:calc(var(--st) + 10px);width:116px;height:116px;border-radius:50%;border:3px solid rgba(255,240,210,.7);box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;background:#2c6f73}
+#clock{position:absolute;right:calc(var(--sr) + 10px);top:calc(var(--st) + 132px);width:116px;text-align:center;white-space:nowrap;letter-spacing:-.2px;font-size:12px;text-shadow:0 1px 4px #000}
+#quest{position:absolute;left:calc(var(--sl) + 10px);top:calc(var(--st) + 118px);width:220px;padding:9px 12px;font-size:12.5px;line-height:1.35;cursor:pointer}
+#quest h3{font-size:13.5px;color:var(--gold);font-weight:600}
+#quest .thread{font-size:11px;color:#f3b8ff;margin-bottom:3px}
+#cine{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 16px calc(var(--sb) + 26px);pointer-events:none}
+#cine>*{pointer-events:auto}
+#cine.hidden,#cineBox.hidden,#cineEnd.hidden{display:none}
+#duo{position:fixed;inset:0;z-index:40;touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer}
+#duo.hidden{display:none}
+#duoTop{position:absolute;left:50%;top:calc(var(--st) + 14px);transform:translateX(-50%);width:min(92%,460px);padding:10px 16px;border-radius:18px;background:rgba(14,48,62,.74);border:1px solid rgba(120,220,240,.4);text-align:center;font-size:15px;line-height:1.4;pointer-events:none}
+#duoCount{display:block;font-size:19px;color:#ffdf96;letter-spacing:2px}
+#duoMsg{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:36px;font-weight:700;color:#fff6d8;text-shadow:0 2px 0 #5a3a12,0 0 18px rgba(0,0,0,.55);pointer-events:none;opacity:0;transform:scale(.7);transition:opacity .15s,transform .2s}
+#duoMsg.on{opacity:1;transform:scale(1)}
+#duoHop{position:absolute;right:calc(var(--sr,0px) + 22px);bottom:calc(var(--sb) + 34px);width:112px;height:112px;border-radius:50%;border:4px solid #fff3c4;background:radial-gradient(circle at 35% 30%,#ffe9a0,#f0a233);color:#4a2a0a;font:700 27px Fredoka,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.4);cursor:pointer}
+#duoHop:active,#duoHop.hit{transform:scale(.9)}
+#duoQuit{position:absolute;left:18px;bottom:calc(var(--sb) + 40px)}
+@media (max-height:520px){#duoTop{left:12px;transform:none;top:calc(var(--st) + 8px);width:min(38%,320px);font-size:13px;padding:7px 12px}#duoCount{font-size:15px}#duoMsg{font-size:30px;top:22%}#duoHop{width:96px;height:96px;bottom:calc(var(--sb) + 18px)}#duoQuit{bottom:calc(var(--sb) + 18px)}}
+#cineBox{width:100%;max-width:520px;padding:14px 18px 10px;border-radius:18px;background:rgba(30,18,44,.72);border:1px solid rgba(255,220,150,.35);text-align:center;cursor:pointer;font-size:16px;line-height:1.45}
+#cineBox b{display:block;color:var(--gold);font-size:14px}
+#cineBox small{display:block;opacity:.55;font-size:11px;margin-top:6px}
+#cineEnd{text-align:center;padding:20px 22px;border-radius:22px;background:rgba(30,18,44,.8);border:1px solid rgba(255,220,150,.45);max-width:420px}
+#cineEnd h2{color:var(--gold);font-size:30px;margin-bottom:6px}
+#cineEnd p{font-size:15px;line-height:1.45;margin-bottom:14px}
+#quest .how{opacity:.85;margin-top:3px;white-space:pre-line}
+#quest .dist{color:var(--water);margin-top:3px}
+#quest.min .how{display:none}
+#toasts{position:absolute;left:50%;top:calc(var(--st) + 160px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none!important;width:92%}
+.toast{padding:8px 16px;font-size:14px;text-align:center;animation:pop .35s ease-out,fade .5s 3.2s forwards}
+@keyframes pop{from{transform:translateY(12px) scale(.9);opacity:0}}
+@keyframes fade{to{opacity:0;transform:translateY(-8px)}}
+#prompt{position:absolute;left:50%;bottom:calc(var(--sb) + 190px);transform:translateX(-50%);padding:9px 18px;font-size:15px;white-space:nowrap;cursor:pointer}
+#prompt kbd{font-family:inherit;background:var(--gold);color:#33200c;border-radius:6px;padding:1px 8px;margin-right:8px;font-weight:600}
+#arrow{position:absolute;width:30px;height:30px;left:0;top:0;pointer-events:none!important;color:var(--gold);filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+#btns{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 16px);display:grid;grid-template-columns:repeat(3,62px);gap:9px;direction:rtl}
+.rb{width:62px;height:62px;border-radius:50%;background:var(--panel);border:2px solid var(--line);font-size:22px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none}
+.rb span{font-size:9.5px;margin-top:3px;opacity:.9}
+.rb:active,.rb.on{background:rgba(255,212,121,.45)}
+.rb.main{background:rgba(245,169,79,.82);border-color:#ffe2a8}
+#joy{position:absolute;left:calc(var(--sl) + 22px);bottom:calc(var(--sb) + 26px);width:124px;height:124px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,30,34,.28);pointer-events:none!important}
+#joy i{position:absolute;left:37px;top:37px;width:46px;height:46px;border-radius:50%;background:rgba(255,246,225,.8)}
+#help{position:absolute;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 12px);padding:8px 12px;font-size:12px;line-height:1.6}
+#menuBtn{position:absolute;right:calc(var(--sr) + 136px);top:calc(var(--st) + 10px);width:42px;height:42px;border-radius:50%;font-size:18px}
+#veil{position:fixed;inset:0;pointer-events:none;z-index:5;transition:opacity .35s;opacity:0;background:radial-gradient(ellipse at 50% 40%,rgba(30,150,160,0) 30%,rgba(4,40,62,.6))}
+#fadeBlack{position:fixed;inset:0;background:#07161c;pointer-events:none;opacity:0;transition:opacity 1s;z-index:25}
+@media (max-width:560px){
+  #status{width:150px}#quest{width:176px;font-size:11.5px}#mm{width:96px;height:96px}#clock{top:calc(var(--st) + 110px);width:96px}#menuBtn{right:calc(var(--sr) + 114px)}
+  #btns{grid-template-columns:repeat(2,60px)}.rb{width:60px;height:60px}#joy{width:112px;height:112px}#joy i{left:32px;top:32px}
+  #toasts{top:calc(var(--st) + 235px)}#prompt{bottom:calc(var(--sb) + 238px)}
+}
+/* téléphone couché */
+@media (max-height:460px){
+  #status{padding:6px 10px}.bar{margin-top:3px}#quest{top:calc(var(--st) + 128px);font-size:11.5px}#title p{font-size:14px;margin-bottom:8px}#mm{width:92px;height:92px}#clock{top:calc(var(--st) + 106px);width:92px}#menuBtn{right:calc(var(--sr) + 110px)}
+  #toasts{top:calc(var(--st) + 56px)}#prompt{bottom:calc(var(--sb) + 22px)}#dlg{max-height:72vh;padding:10px 14px;gap:7px}#dlgFace{width:42px;height:42px}
+}
+</style>
+<div id="hud" class="hidden">
+  <div id="status" class="card"><b>Toi · <span id="rank">Loutron</span></b><small id="bagSum">Besace vide</small>
+    <div class="bar"><em>Ventre</em><i><s id="bFood" style="background:#ff9f6b"></s></i></div>
+    <div class="bar"><em>Énergie</em><i><s id="bEnergy" style="background:#b6e079"></s></i></div>
+    <div class="bar"><em>Souffle</em><i><s id="bAir" style="background:#6fd6ee"></s></i></div>
+  </div>
+  <div id="quest" class="card"></div>
+  <canvas id="mm" width="232" height="232" aria-label="Carte"></canvas>
+  <div id="clock"></div>
+  <button id="menuBtn" class="card" type="button" aria-label="Menu">☰</button>
+  <div id="toasts"></div>
+  <svg id="arrow" viewBox="0 0 30 30"><path d="M15 2 L26 24 L15 18 L4 24 Z" fill="currentColor"/></svg>
+  <div id="prompt" class="card hidden"></div>
+  <div id="btns">
+    <button class="rb main" id="bAct" type="button">🐾<span>Action</span></button>
+    <button class="rb" id="bDown" type="button">⤵️<span>Plonger</span></button>
+    <button class="rb" id="bUp" type="button">⤴️<span>Sauter</span></button>
+    <button class="rb" id="bBag" type="button">🎒<span>Besace</span></button>
+    <button class="rb" id="bRest" type="button">🪨<span>Jongler</span></button>
+  </div>
+  <div id="joy" class="hidden"><i></i></div>
+  <div id="help" class="card hidden"><b>ZQSD</b> nager, courir · <b>Maj</b> sprint<br><b>Espace</b> sauter, remonter · <b>C</b> plonger<br><b>E</b> bondir, agir · <b>B</b> besace · <b>F</b> jongler · <b>M</b> carte<br>Glisser la souris : caméra · molette : zoom</div>
+</div>
+<style>
+#tuto{position:fixed;inset:0;z-index:35}
+#tuto.full{background:rgba(5,18,24,.72)}
+#tuto.full #tutoHole{display:none}
+#tutoHole{position:fixed;border:2px solid var(--gold);border-radius:20px;box-shadow:0 0 0 200vmax rgba(5,18,24,.7),0 0 22px rgba(255,212,121,.7);pointer-events:none;transition:left .3s,top .3s,width .3s,height .3s}
+#tutoHole.swipe::after{content:'👆';position:absolute;left:20%;top:45%;font-size:34px;animation:swipe 1.6s ease-in-out infinite alternate}
+@keyframes swipe{to{left:70%}}
+#tutoCard{position:fixed;width:min(340px,calc(100% - 24px));padding:16px 18px 12px;background:rgba(40,28,20,.95);text-align:center}
+#tutoIc{font-size:38px;line-height:1.1}
+#tutoIc:empty{display:none}
+#tutoTitle{font-size:20px;color:var(--gold);margin-bottom:6px}
+#tutoText{font-size:15px;line-height:1.45;white-space:pre-line}
+#tutoText.list{text-align:left}
+#tutoRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+#tutoStep{font-size:12px;opacity:.6}
+#tutoSkip{font-size:13px;opacity:.75;padding:8px 6px;min-width:58px;text-align:left}
+#tutoNext{padding:10px 20px;border-radius:24px;background:linear-gradient(180deg,#ffdf96,#f5a94f);color:#3b230e;font-weight:600;font-size:15px}
+#chapter{position:fixed;left:0;right:0;top:39%;z-index:13;text-align:center;pointer-events:none;opacity:0;padding:14px 10px;background:linear-gradient(90deg,transparent,rgba(12,24,30,.72) 25%,rgba(12,24,30,.72) 75%,transparent);text-shadow:0 2px 8px #000}
+#chapter.on{animation:chapter 4.2s ease forwards}
+#chapterN{display:block;font-size:13px;letter-spacing:5px;text-transform:uppercase;color:var(--gold)}
+#chapterT{display:block;font-size:30px;font-weight:600}
+@keyframes chapter{0%{opacity:0;transform:translateY(10px)}12%,82%{opacity:1;transform:none}100%{opacity:0}}
+#hud.talk #status,#hud.talk #quest,#hud.talk #mm,#hud.talk #clock,#hud.talk #menuBtn,#hud.talk #help{display:none}
+#hud.talk #toasts{top:calc(var(--st) + 12px)}
+#panelBox h3{font-size:15px;color:#f3b8ff;margin:14px 0 4px}
+#panelBox p.jline{margin:2px 0}
+#panelBox p.jline.now{color:var(--gold);font-weight:600}
+</style>
+<div id="chapter"><span id="chapterN"></span><span id="chapterT"></span></div>
+<div id="tuto" class="hidden" role="dialog" aria-label="Guide">
+  <div id="tutoHole"></div>
+  <div id="tutoCard" class="card"><div id="tutoIc"></div><h2 id="tutoTitle"></h2><p id="tutoText"></p>
+    <div id="tutoRow"><button id="tutoSkip" type="button">Passer</button><span id="tutoStep"></span><button id="tutoNext" type="button">Suivant</button></div></div>
+</div>
+<div id="veil"></div>
+<div id="fadeBlack"></div>
+<style>
+#catchCard{position:fixed;left:50%;top:26%;transform:translate(-50%,12px) scale(.9);opacity:0;pointer-events:none;z-index:14;text-align:center;padding:12px 26px;border-radius:22px;background:rgba(46,32,22,.8);border:1px solid var(--line);white-space:nowrap;transition:.35s cubic-bezier(.2,1.4,.4,1)}
+#catchCard.on{opacity:1;transform:translate(-50%,0) scale(1)}
+#catchCard b{display:block;font-size:21px;color:#ffdf96}
+#catchCard span{font-size:13.5px}
+</style>
+<div id="catchCard"></div>
+<style>
+#den{position:fixed;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);width:min(620px,calc(100% - 16px));padding:12px;z-index:15;text-align:center}
+#denMsg{font-size:14.5px;line-height:1.4;margin-bottom:8px}
+#den button{padding:9px 14px;border-radius:22px;background:rgba(255,240,210,.14);border:1px solid var(--line);font-size:14px;margin:3px}
+#den button#denOut{background:linear-gradient(180deg,#ffdf96,#f5a94f);color:#3b230e;border:0;font-weight:600}
+</style>
+<div id="den" class="card hidden"><div id="denMsg"></div><button id="denSleep" type="button">😴 Dormir</button><button id="denFire" type="button">🔥 Près du feu</button><button id="denEat" type="button">🍲 Grignoter</button><button id="denWait" type="button">🌙 Attendre le soir</button><button id="denOut" type="button">🚪 Sortir</button></div>
+
+<style>
+#dlg{position:fixed;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);width:min(680px,calc(100% - 16px));padding:14px;z-index:20;max-height:64vh;display:flex;flex-direction:column;gap:10px}
+#dlgHead{display:flex;gap:12px;align-items:center}
+#dlgFace{width:56px;height:56px;flex:none}
+#dlgName{font-size:18px;font-weight:600;color:var(--gold)}
+#dlgRole{font-size:12px;opacity:.75}
+#dlgText{font-size:15.5px;line-height:1.45;overflow-y:auto;min-height:46px;white-space:pre-line;touch-action:pan-y}
+#dlgChoices{display:flex;flex-wrap:wrap;gap:8px}
+#dlgChoices button{padding:10px 15px;border-radius:24px;background:rgba(255,240,210,.14);border:1px solid var(--line);font-size:14px}
+#dlgChoices button.go{background:linear-gradient(180deg,#ffdf96,#f5a94f);color:#3b230e;font-weight:600;border:0}
+#panel{position:fixed;inset:0;z-index:22;display:flex;align-items:center;justify-content:center;background:rgba(6,20,24,.55);padding:14px}
+#panelBox{width:min(560px,100%);max-height:86vh;overflow-y:auto;padding:18px;touch-action:pan-y}
+#panelBox h2{font-size:22px;color:var(--gold);margin-bottom:10px}
+#panelBox p{font-size:14px;line-height:1.5;margin:8px 0}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.row .ic{font-size:24px;width:32px;text-align:center}.row .nm{flex:1}
+.pill{padding:7px 14px;border-radius:20px;background:rgba(255,240,210,.16);border:1px solid var(--line);font-size:13px;margin:4px 4px 0 0}
+#bigMap{width:min(100%,62vh);margin:0 auto;aspect-ratio:1;border-radius:14px;display:block}
+</style>
+<div id="dlg" class="card hidden" role="dialog">
+  <div id="dlgHead"><svg id="dlgFace" viewBox="0 0 60 60"></svg><div><div id="dlgName"></div><div id="dlgRole"></div></div></div>
+  <div id="dlgText"></div>
+  <div id="dlgChoices"></div>
+</div>
+<div id="panel" class="hidden"><div id="panelBox" class="card"></div></div>
