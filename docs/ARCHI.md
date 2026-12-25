@@ -33,6 +33,7 @@ python3 build.py
 python3 tests/parcours.py          # histoire complète
 python3 tests/kotaro.py            # où il intervient ou non
 python3 tests/peche_a_deux.py 390 720
+python3 tests/glissade.py 390 720
 python3 tests/ancienne_sauvegarde.py
 python3 tests/code_sauvegarde.py 390 720
 python3 tests/hasard.py 3          # jeu au hasard, graine 3

@@ -5,7 +5,7 @@ Petit jeu 3D en navigateur : la vie d'une loutre d'Asie à petites griffes. Rivi
 **Jouer : https://geazon26.github.io/otter/**
 
 ## Commandes (ordinateur)
-ZQSD / WASD ou flèches : se déplacer · Maj : sprinter · Espace : sauter, remonter · C : plonger · E : agir · B : besace · M : carte · F : se reposer · Échap : menu.
+ZQSD / WASD ou flèches : se déplacer · Maj : sprinter · Espace : sauter, remonter · C : plonger · G : glisser sur le ventre · E : agir · B : besace · M : carte · F : se reposer · Échap : menu.
 Au téléphone : joystick et boutons à l'écran.
 
 La progression est enregistrée dans le navigateur ; le menu « Ma sauvegarde » donne un code pour la reprendre ailleurs.

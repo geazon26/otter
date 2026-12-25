@@ -8,3 +8,4 @@
 - Kotaro : pêche en mer et vol du Saumon d'Or, rien d'autre.
 - Terre ferme : marche 5,05, sprint 9,9.
 - Bulles des bébés rares, une seule à la fois.
+- Glissade sur le ventre : recharge 5 s.

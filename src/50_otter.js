@@ -179,10 +179,11 @@ class Otter {
     this.backK = damp(this.backK, s.back ? 1 : 0, 5, k);
     this.curlK = damp(this.curlK, s.curl ? 1 : 0, 5, k);
     const sp = s.speed || 0; this.moveK = damp(this.moveK, clamp(sp / 3, 0, 1), 8, k);
-    const sw = this.swimK, mv = this.moveK, up = this.up, bk = this.backK, curl = this.curlK, surf = this.surfK * sw;
+    this.slideK = damp(this.slideK || 0, s.slide ? 1 : 0, 12, k);
+    const sl = this.slideK, sw = this.swimK, mv = this.moveK, up = this.up, bk = this.backK, curl = this.curlK, surf = this.surfK * sw;
     this.phase += dt * (sw > .5 ? 2.6 + sp * 1.05 : 1.5 + sp * 1.5);
     const cat = this.species === 'cat', three = this.species === 'tripod';
-    const ph = this.phase, land = (1 - sw) * (1 - up) * (1 - curl), gait = smooth(4, 8.4, sp / (this.group.scale.x || 1)), breath = Math.sin(t * (curl > .5 ? 1.5 : 2.4));
+    const ph = this.phase, land = (1 - sw) * (1 - up) * (1 - curl) * (1 - sl), gait = smooth(4, 8.4, sp / (this.group.scale.x || 1)), breath = Math.sin(t * (curl > .5 ? 1.5 : 2.4));
     const R = {}; for (const n in B) R[n] = [0, 0, 0];
     const add = (n, w, x = 0, y = 0, z = 0) => { R[n][0] += x * w; R[n][1] += y * w; R[n][2] += z * w; };
     const sides = [['L', -1], ['R', 1]];
@@ -291,6 +292,16 @@ class Otter {
         add('thigh' + S, w, .95 + kick - h, side * .1); add('shin' + S, w, .1 + kick * .5); add('foot' + S, w, .55 + kick * .6);
       }
     }
+    /* à plat ventre : museau levé, pattes plaquées vers l'arrière, queue en balancier */
+    if (sl > .001) {
+      const w = sl * (1 - sw);
+      add('neck', w, -.3); add('head', w, .2 + Math.sin(t * 7) * .04);
+      for (let i = 1; i <= 4; i++) add('tail' + i, sl, i === 1 ? .1 * (1 - sw) : -.05 * (1 - sw), Math.sin(t * 9 - i * .9) * .12);
+      for (const [S, side] of sides) {
+        add('arm' + S, w, 1.3 + Math.sin(t * 11 + side) * .05, 0, side * .22); add('fore' + S, w, .15); add('hand' + S, w, .35);
+        add('thigh' + S, w, 1.25 + Math.sin(t * 9 + side * 1.4) * .12, 0, side * .16); add('shin' + S, w, .05); add('foot' + S, w, .5);
+      }
+    }
     /* la planche : sur le dos, la tête relevée, les mains sur le ventre */
     if (bk > .001) {
       add('neck', bk, .62); add('head', bk, .72); add('tail1', bk, .12); add('tail2', bk, .1);
@@ -318,7 +329,7 @@ class Otter {
     for (const n in B) B[n].rotation.set(R[n][0], R[n][1], R[n][2]);
     const bob = land * this.bob;
     this.body.rotation.z = bk * Math.PI + (s.roll || 0) + wring;
-    this.body.position.y = lerp(lerp(.47, .27, curl), -.04 * surf, sw) + bob + bk * .05;
+    this.body.position.y = lerp(lerp(lerp(.47, .27, curl), .1, sl), -.04 * surf, sw) + bob + bk * .05;
     this.rig.position.set(-.34 * curl, -.47, .12 * curl);
     this.blink -= dt; if (this.blink < -.12) this.blink = 2 + Math.random() * 3.5;
     const shut = curl > .5 || this.blink < 0; const squint = 1 - this.eatK * (1 - bite) * .65;

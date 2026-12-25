@@ -18,6 +18,7 @@ Règles : tout doit rester jouable au tactile (téléphone) ; textes en françai
 - `50_otter.js` : SkinnedMesh, os, poses (`pose(dt, s)`), fourrure en coques (`setFur`).
 - Pêche : `75_fishing.js` (cible, bond, prise, records `G.best`) ; poissons dans `60_fauna.js` (`stam` : fatigue, `dodge` : esquive).
 - Nage : `updatePlayer`. On reste en surface ; seul le bouton Plonger fait descendre (sous l’eau le regard dirige). Ne pas remettre la plongée « au regard » depuis la surface.
+- Glissade : `startSlide` (90_main, bouton `bSlide`, touche G), 1,5 s, recharge 5 s ; pose `slide` dans 50_otter.
 - La caméra évite les feuillages (`BLOCKERS`).
 - Budget téléphone (qualité 1) : ~2 M triangles, ~550 appels. Ne pas alourdir. Calque 1 = ignoré par les reflets (fourrure, visages ; `Den` l'active). Qualité ≤1 : ombres et reflets en alternance.
 - Tests : `tests/` ; vérifier portrait, paysage et petit écran après tout changement d'interface.

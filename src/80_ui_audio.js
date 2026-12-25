@@ -37,6 +37,7 @@ const SFX = (() => {
       }
     },
     squeak(pitch = 1) { for (let i = 0; i < 2 + (Math.random() * 2 | 0); i++) tone((900 + Math.random() * 500) * pitch, .13, { type: 'triangle', vol: .08, at: i * .12, slide: 420 }); },
+    slide() { burst(1.1, 2400, .2); burst(.7, 700, .14); },
     splash() { burst(.55, 1300, .35); burst(.3, 2800, .15); },
     paddle() { burst(.18, 900, .07); },
     step() { burst(.07, 320, .09); },
@@ -243,6 +244,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB' || e.code === 'KeyI') openBag();
   if (e.code === 'KeyM') openMap();
   if (e.code === 'KeyF') toggleRest();
+  if (e.code === 'KeyG') startSlide();
 });
 addEventListener('keyup', e => input.keys.delete(e.code));
 addEventListener('blur', () => input.clear());
@@ -279,6 +281,7 @@ function holdBtn(id, on, off) {
 }
 holdBtn('bUp', () => { input.up = true; input.upTap = true; }, () => input.up = false);
 holdBtn('bDown', () => input.down = true, () => input.down = false);
+holdBtn('bSlide', () => startSlide());
 $('bAct').onclick = () => doAction(); $('bBag').onclick = () => openBag(); $('bRest').onclick = () => toggleRest();
 $('mm').onclick = () => openMap(); $('menuBtn').onclick = () => openMenu(); $('prompt').onclick = () => doAction();
 $('quest').onclick = () => $('quest').classList.toggle('min');

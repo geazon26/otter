@@ -1,5 +1,5 @@
 /* ===== La loutre du joueur ===== */
-const player = { otter: null, pos: null, yaw: -1.9, speed: 0, vx: 0, vz: 0, vy: 0, mode: 'land', food: 80, energy: 100, air: 100, rest: false, lunge: 0, cool: 0, showT: 0, target: null, seen: null, dir: new THREE.Vector3(0, 0, 1), carry: null, carryT: 0, stepT: 0, crowned: false };
+const player = { otter: null, pos: null, yaw: -1.9, speed: 0, vx: 0, vz: 0, vy: 0, mode: 'land', food: 80, energy: 100, air: 100, rest: false, lunge: 0, cool: 0, slideT: 0, slideCool: 0, showT: 0, target: null, seen: null, dir: new THREE.Vector3(0, 0, 1), carry: null, carryT: 0, stepT: 0, crowned: false };
 function toggleRest() {
   if (UI.open) return; player.rest = !player.rest; if (player.rest) { player.speed = 0; SFX.squeak(1.1); toast(player.mode === 'land' ? '🪨 Tu jongles avec ton galet…' : '🦦 Tu fais la planche. Quel délice.'); }
 }
@@ -35,9 +35,40 @@ function take(item, quiet) {
   for (let i = 0; i < (item.fish ? 8 : 14); i++) emit(item.pos.x, item.pos.y + .4, item.pos.z, { spread: .8, vr: 2, vy: 1.5, life: .9, size: item.fish ? .09 : .18, color: 0xfff2a8 });
   refreshQuest(); save();
 }
+/* glissade sur le ventre : un grand élan, puis 5 s de recharge */
+const SLIDE_T = 1.5, SLIDE_CD = 5;
+function startSlide() {
+  const P = player;
+  if (!G.started || UI.open || G.cine || P.slideCool > 0 || P.lunge > 0 || P.showT > 0) return;
+  if (P.eatT > 0) stopEating();
+  P.rest = false; P.slideT = SLIDE_T; P.slideCool = SLIDE_CD;
+  SFX.slide(); SFX.squeak(1.35);
+  if (P.mode === 'surface') { splash(P.pos.x, P.pos.z, .7); SFX.splash(); }
+}
+/* le bouton montre la recharge */
+let slideShown = 0;
+function slideButton() {
+  const c = Math.ceil(player.slideCool * 20) / 20; if (c === slideShown) return; slideShown = c;
+  const b = $('bSlide'); b.classList.toggle('wait', c > 0); b.style.setProperty('--cd', c / SLIDE_CD); b.querySelector('span').textContent = c > 0 ? Math.ceil(c) + ' s' : 'Glisser';
+}
+/* gerbe de poudreuse (ou d'eau) sous le ventre */
+function slideSpray(dt) {
+  const P = player, p = P.pos, land = P.mode === 'land', fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+  if (P.mode === 'air' || P.mode === 'under') return;
+  for (let n = dt * (land ? 130 : 50); n > 0; n--) {
+    if (n < 1 && Math.random() > n) break;
+    const side = Math.random() < .5 ? -1 : 1, x = p.x - fx * rr(-.2, 1.3) + fz * side * rr(.25, .7), z = p.z - fz * rr(-.2, 1.3) - fx * side * rr(.25, .7);
+    if (land) {
+      emit(x, p.y + .12, z, { spread: .2, vr: 1.8, vy: rr(.6, 2.2), g: 5, life: rr(.4, .8), size: rr(.05, .11), color: 0xffffff, alpha: .85 });
+      if (Math.random() < .3) emit(x, p.y + .15, z, { spread: .25, vr: .7, vy: .5, life: rr(.7, 1.3), size: rr(.5, .95), color: 0xeef6ff, alpha: .16 });
+    }
+    else emit(x, .1, z, { spread: .3, vr: 2.2, vy: rr(1, 2.8), g: 10, life: .6, size: rr(.1, .18), color: 0xf0fdff });
+  }
+}
 function updatePlayer(dt, time) {
-  if (G.cine) { updateCine(dt, time); return; }
+  if (G.cine) { player.slideT = 0; updateCine(dt, time); return; }
   const P = player, pos = P.pos;
+  P.slideCool = Math.max(0, P.slideCool - dt); slideButton();
   let ix = 0, iy = 0;
   if (!UI.open) {
     const k = input.keys;
@@ -51,6 +82,9 @@ function updatePlayer(dt, time) {
   const up = !UI.open && (input.up || input.keys.has('Space')), down = !UI.open && (input.down || input.keys.has('KeyC') || input.keys.has('ControlLeft'));
   const floor = groundAt(pos.x, pos.z), water = floor < -.62, SURF = -.07;
   if (P.rest && (mag || up || down || P.lunge > 0)) P.rest = false;
+  /* sauter, plonger, bondir ou parler arrête la glissade (le saut garde l'élan) */
+  if (P.slideT > 0) { P.slideT -= dt; if (UI.open || down || input.upTap || P.lunge > 0) P.slideT = 0; }
+  const sliding = P.slideT > 0;
   const sprint = (input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || Math.hypot(input.joy.x, input.joy.y) > .96) && P.energy > 4 && mag > 0;
   const swimming = P.mode === 'surface' || P.mode === 'under';
   let top = water ? (sprint ? 10.6 : 6.6) : (sprint ? 9.9 : 5.05); if (P.food < 8) top *= .72;
@@ -59,17 +93,19 @@ function updatePlayer(dt, time) {
   const lunging = P.lunge > 0 && updateLunge(dt);
   if (!lunging) {
     turn = mag ? angDiff(P.yaw, want) : 0;
+    if (sliding) turn = clamp(turn, -.5, .5); /* sur le ventre, on ne fait qu'infléchir la course */
     /* dans l'eau elle vire en arc, à terre elle pivote vite */
     { const step = turn * Math.min(1, dt * (swimming ? 6 : 9)), max = dt * (swimming ? 6 : 8.5); P.yaw += clamp(step, -max, max); }
     if (!swimming && P.speed > 2) top *= 1 - .4 * Math.min(1, Math.abs(turn) / 2.2);
     P.speed = damp(P.speed, mag * top, swimming ? (mag * top > P.speed ? 3 : 1.1) : (mag ? 4.5 : 8), dt);
-    const stroke = swimming && mag ? 1 + Math.sin(P.otter.phase * 1.5) * .18 : 1;
+    if (sliding) P.speed = lerp(7, water ? 15 : 17, smooth(0, 1, P.slideT / SLIDE_T));
+    const stroke = swimming && mag && !sliding ? 1 + Math.sin(P.otter.phase * 1.5) * .18 : 1;
     let nx = pos.x + Math.sin(P.yaw) * P.speed * stroke * dt, nz = pos.z + Math.cos(P.yaw) * P.speed * stroke * dt;
     /* courant de la rivière */
-    if (water && mag === 0) { const [riv, ri] = riverInfo(pos.x, pos.z); if (riv < -3) { const a = RIVER[ri], b = RIVER[ri + 1], l = Math.hypot(b.x - a.x, b.z - a.z), f = P.rest ? .8 : .35; nx += (b.x - a.x) / l * f * dt; nz += (b.z - a.z) / l * f * dt; } }
+    if (water && mag === 0 && !sliding) { const [riv, ri] = riverInfo(pos.x, pos.z); if (riv < -3) { const a = RIVER[ri], b = RIVER[ri + 1], l = Math.hypot(b.x - a.x, b.z - a.z), f = P.rest ? .8 : .35; nx += (b.x - a.x) / l * f * dt; nz += (b.z - a.z) / l * f * dt; } }
     nx = clamp(nx, -190, 200); nz = clamp(nz, -285, 285);
     const nf = groundAt(nx, nz);
-    if (nf < 17 && (nf < -.62 || nf - pos.y < 1.6)) { pos.x = nx; pos.z = nz; } else P.speed *= .5;
+    if (nf < 17 && (nf < -.62 || nf - pos.y < 1.6)) { pos.x = nx; pos.z = nz; } else { P.speed *= .5; P.slideT = Math.min(P.slideT || 0, .15); }
   }
   pushOut(pos, .65);
   const f2 = groundAt(pos.x, pos.z), w2 = f2 < -.62, was = P.mode;
@@ -100,6 +136,7 @@ function updatePlayer(dt, time) {
   }
   input.upTap = false;
   const swim = P.mode === 'surface' || P.mode === 'under';
+  if (sliding) slideSpray(dt);
   /* jauges */
   P.food = Math.max(0, P.food - dt * (sprint ? .28 : .15));
   if (P.rest) P.energy = Math.min(100, P.energy + dt * 9); else if (sprint) P.energy = Math.max(0, P.energy - dt * 5.5); else P.energy = Math.min(100, P.energy + dt * (P.food > 25 ? 2.5 : .6));
@@ -126,7 +163,7 @@ function updatePlayer(dt, time) {
     if (P.eatT <= 0) stopEating();
   }
   if (eating) o.pose(dt, { eat: true, upright: true });
-  else o.pose(dt, { turn: rate, speed: lunging ? 14 : P.speed, swim: swim || (P.mode === 'air' && water), surface: P.mode === 'surface' && !lunging, back: P.rest && swim, juggle: P.rest, upright: (P.rest && !swim) || (UI.talkingTo && !swim), roll: swim ? clamp(-turn * .8, -.8, .8) * clamp(P.speed / 6, 0, 1) : 0 });
+  else o.pose(dt, { slide: P.slideT > .15, turn: rate, speed: lunging ? 14 : P.speed, swim: swim || (P.mode === 'air' && water), surface: P.mode === 'surface' && !lunging, back: P.rest && swim, juggle: P.rest, upright: (P.rest && !swim) || (UI.talkingTo && !swim), roll: swim ? clamp(-turn * .8, -.8, .8) * clamp(P.speed / 6, 0, 1) : 0 });
   if (P.carry && (P.carryT -= dt) <= 0) { P.carry.removeFromParent(); P.carry = null; }
   /* attrape automatiquement ce qui passe sous le museau */
   if (P.speed > 2.5 && P.lunge <= 0 && P.showT <= 0) for (const f of prey) if (f.alive && (!f.fish || f.stam < .55) && Math.hypot(f.pos.x - pos.x - Math.sin(P.yaw), f.pos.y - pos.y, f.pos.z - pos.z - Math.cos(P.yaw)) < 1.05) catchIt(f);
@@ -151,7 +188,7 @@ function updateCamera(dt, time, snap) {
   cam.close = damp(cam.close || 0, player.showT > 0 || player.eatT > 0 ? 1 : 0, 6, dt);
   if (player.eatT > 0) { cam.yaw += angDiff(cam.yaw, player.yaw + 1.05) * Math.min(1, dt * 3); cam.pitch = damp(cam.pitch, .14, 3, dt); }
   if (player.showT > 0) cam.yaw += angDiff(cam.yaw, player.yaw + 2.1) * Math.min(1, dt * 2.6);
-  const fov = (camera.aspect < .8 ? 68 : 58) + (player.lunge > 0 ? 10 : wet ? smooth(6, 11, player.speed) * 8 : 0);
+  const fov = (camera.aspect < .8 ? 68 : 58) + (player.lunge > 0 || player.slideT > 0 ? 10 : wet ? smooth(6, 11, player.speed) * 8 : 0);
   if (Math.abs(camera.fov - fov) > .05) { camera.fov = damp(camera.fov, fov, 6, dt); camera.updateProjectionMatrix(); }
   let pitch = cam.pitch;
   const under = player.mode === 'under';
@@ -312,7 +349,7 @@ function init() {
   const resume = d => { if (d?.playing && saved) start(saved); };
   window.claude?.hot?.ready ? window.claude.hot.ready(resume) : resume(window.claude?.hot?.data);
   addEventListener('pointerdown', () => { if (G.started) SFX.start(); });
-  window.__game = { startDuo, duoTap, updateDuo, endDuo, azurContext, pups, PEEP, input, azurSay, updateAzur, A, startPicnic, endPicnic, openTuto, tutoNext, endTuto, openJournal, UI, K, kSteal, catchKotaro, feed, skipToMagic, FEAST, BASIN, getGold: () => goldFish, cineNext, endFinale, refreshQuest, Den, Post, setQuality, Otter, THREE, player, G, cam, NPCS, prey, harvest, frame, start, heightAt, scene, camera, renderer, openDialog, doAction, context, acceptQuest, completeQuest, curQuest, HOME, POND, openMap, closePanel, closeDialog };
+  window.__game = { startSlide, startDuo, duoTap, updateDuo, endDuo, azurContext, pups, PEEP, input, azurSay, updateAzur, A, startPicnic, endPicnic, openTuto, tutoNext, endTuto, openJournal, UI, K, kSteal, catchKotaro, feed, skipToMagic, FEAST, BASIN, getGold: () => goldFish, cineNext, endFinale, refreshQuest, Den, Post, setQuality, Otter, THREE, player, G, cam, NPCS, prey, harvest, frame, start, heightAt, scene, camera, renderer, openDialog, doAction, context, acceptQuest, completeQuest, curQuest, HOME, POND, openMap, closePanel, closeDialog };
   requestAnimationFrame(t => { last = t; loop(t); });
 }
 setTimeout(init, 60);

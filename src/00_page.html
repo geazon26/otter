@@ -101,6 +101,11 @@ textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:1
 .rb span{font-size:9.5px;margin-top:3px;opacity:.9}
 .rb:active,.rb.on{background:rgba(255,212,121,.45)}
 .rb.main{background:rgba(245,169,79,.82);border-color:#ffe2a8}
+#bSlide{position:relative;overflow:hidden}
+#bSlide span{direction:ltr}
+#bSlide.wait{opacity:.85}
+#bSlide.wait::after{content:'';position:absolute;inset:0;background:conic-gradient(rgba(4,18,24,.66) calc(var(--cd) * 1turn),transparent 0);pointer-events:none}
+#bSlide.wait span{position:relative;z-index:1;font-size:13px;font-weight:700}
 #joy{position:absolute;left:calc(var(--sl) + 22px);bottom:calc(var(--sb) + 26px);width:124px;height:124px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,30,34,.28);pointer-events:none!important}
 #joy i{position:absolute;left:37px;top:37px;width:46px;height:46px;border-radius:50%;background:rgba(255,246,225,.8)}
 #help{position:absolute;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 12px);padding:8px 12px;font-size:12px;line-height:1.6}
@@ -137,9 +142,10 @@ textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:1
     <button class="rb" id="bUp" type="button">⤴️<span>Sauter</span></button>
     <button class="rb" id="bBag" type="button">🎒<span>Besace</span></button>
     <button class="rb" id="bRest" type="button">🪨<span>Jongler</span></button>
+    <button class="rb" id="bSlide" type="button">🛷<span>Glisser</span></button>
   </div>
   <div id="joy" class="hidden"><i></i></div>
-  <div id="help" class="card hidden"><b>ZQSD</b> nager, courir · <b>Maj</b> sprint<br><b>Espace</b> sauter, remonter · <b>C</b> plonger<br><b>E</b> bondir, agir · <b>B</b> besace · <b>F</b> jongler · <b>M</b> carte<br>Glisser la souris : caméra · molette : zoom</div>
+  <div id="help" class="card hidden"><b>ZQSD</b> nager, courir · <b>Maj</b> sprint<br><b>Espace</b> sauter, remonter · <b>C</b> plonger<br><b>E</b> bondir, agir · <b>B</b> besace · <b>F</b> jongler · <b>G</b> glisser · <b>M</b> carte<br>Glisser la souris : caméra · molette : zoom</div>
 </div>
 <style>
 #tuto{position:fixed;inset:0;z-index:35}

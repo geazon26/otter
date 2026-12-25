@@ -11,7 +11,7 @@ const TUTO = [
   { at: ['joy'], t: 'Bouger', x: 'Pose le pouce à gauche et glisse. Pousse à fond pour sprinter.', k: 'ZQSD ou les flèches pour marcher et nager. Maj pour sprinter.' },
   { look: true, t: 'Regarder', x: 'Glisse ailleurs sur l’écran pour tourner la caméra. Pince avec deux doigts pour zoomer.', k: 'Glisse la souris pour tourner la caméra, molette pour zoomer.' },
   { at: ['bAct'], t: 'Action', x: 'Parler, ramasser, bondir sur un poisson. S’il esquive, poursuis-le : quand le repère devient vert, il est fatigué.', k: 'Touche E : parler, ramasser, bondir sur un poisson. Quand le repère devient vert, il est fatigué.' },
-  { at: ['bDown', 'bUp', 'bBag', 'bRest'], t: 'Les autres boutons', x: 'Maintiens Plonger pour descendre, Sauter pour remonter ou bondir. La besace garde tes prises. Le galet te repose.', k: 'C pour plonger, Espace pour sauter et remonter, B pour la besace, F pour jongler.' },
+  { at: ['bDown', 'bUp', 'bBag', 'bRest', 'bSlide'], t: 'Les autres boutons', x: 'Maintiens Plonger pour descendre, Sauter pour remonter ou bondir. La besace garde tes prises. Le galet te repose. Glisser te lance sur le ventre (recharge : 5 s).', k: 'C pour plonger, Espace pour sauter et remonter, B pour la besace, F pour jongler. G pour glisser sur le ventre.' },
   { at: ['menuBtn'], t: 'Menu', x: 'Pause, son, journal de l’aventure… et ce guide, si tu veux le revoir.' }
 ];
 let tutoI = -1;
