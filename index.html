@@ -76,10 +76,16 @@ textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:1
 #duoCount{display:block;font-size:19px;color:#ffdf96;letter-spacing:2px}
 #duoMsg{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:36px;font-weight:700;color:#fff6d8;text-shadow:0 2px 0 #5a3a12,0 0 18px rgba(0,0,0,.55);pointer-events:none;opacity:0;transform:scale(.7);transition:opacity .15s,transform .2s}
 #duoMsg.on{opacity:1;transform:scale(1)}
-#duoHop{position:absolute;right:calc(var(--sr,0px) + 22px);bottom:calc(var(--sb) + 34px);width:112px;height:112px;border-radius:50%;border:4px solid #fff3c4;background:radial-gradient(circle at 35% 30%,#ffe9a0,#f0a233);color:#4a2a0a;font:700 27px Fredoka,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.4);cursor:pointer}
+#duoHop{position:absolute;right:calc(var(--sr,0px) + 22px);bottom:calc(var(--sb) + 34px);width:128px;height:128px;border-radius:50%;border:4px solid #fff3c4;background:radial-gradient(circle at 35% 30%,#ffe9a0,#f0a233);color:#4a2a0a;font:700 27px Fredoka,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.4);cursor:pointer}
 #duoHop:active,#duoHop.hit{transform:scale(.9)}
+#duoHop[data-s=wait]{background:radial-gradient(circle at 35% 30%,#5d7f8a,#234450);color:#eafcff;border-color:#9fd8e4;font-size:20px}
+#duoHop[data-s=wait]::before{content:'';position:absolute;inset:calc(-6px - var(--k,0) * 30px);border:4px solid rgba(255,255,255,.9);border-radius:50%;opacity:calc(var(--k,0) * 99);pointer-events:none}
+#duoHop[data-s=go]{background:radial-gradient(circle at 35% 30%,#dcff9e,#48b838);color:#10340a;border-color:#efffd8;font-size:34px;animation:duoGo .35s ease-in-out infinite alternate}
+@keyframes duoGo{from{box-shadow:0 0 0 0 rgba(150,255,100,.75),0 8px 22px rgba(0,0,0,.4)}to{box-shadow:0 0 0 16px rgba(150,255,100,0),0 8px 22px rgba(0,0,0,.4)}}
+#duoHop.nope{animation:duoNope .25s}
+@keyframes duoNope{25%{translate:-7px 0}75%{translate:7px 0}}
 #duoQuit{position:absolute;left:18px;bottom:calc(var(--sb) + 40px)}
-@media (max-height:520px){#duoTop{left:12px;transform:none;top:calc(var(--st) + 8px);width:min(38%,320px);font-size:13px;padding:7px 12px}#duoCount{font-size:15px}#duoMsg{font-size:30px;top:22%}#duoHop{width:96px;height:96px;bottom:calc(var(--sb) + 18px)}#duoQuit{bottom:calc(var(--sb) + 18px)}}
+@media (max-height:520px){#duoTop{left:12px;transform:none;top:calc(var(--st) + 8px);width:min(38%,320px);font-size:13px;padding:7px 12px}#duoCount{font-size:15px}#duoMsg{font-size:30px;top:22%}#duoHop{width:104px;height:104px;bottom:calc(var(--sb) + 18px)}#duoQuit{bottom:calc(var(--sb) + 18px)}}
 #cineBox{width:100%;max-width:520px;padding:14px 18px 10px;border-radius:18px;background:rgba(30,18,44,.72);border:1px solid rgba(255,220,150,.35);text-align:center;cursor:pointer;font-size:16px;line-height:1.45}
 #cineBox b{display:block;color:var(--gold);font-size:14px}
 #cineBox small{display:block;opacity:.55;font-size:11px;margin-top:6px}
@@ -2791,7 +2797,10 @@ function azurSay(text) { toast('🐦 Azur : « ' + text + ' »'); chirp(); }
 const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function azurContext() {
   if (picnicReady()) return Math.hypot(player.pos.x - A.seat.x, player.pos.z - A.seat.z) < 6 ? { label: '🍽️ Déguster avec Azur', fn: startPicnic } : null;
-  if (azurNeeded() && G.azur && inWater() && A.state === 'fly' && A.target?.alive && flatDist(A.pos, player.pos) < 13) return { label: '🐦 Pêcher à deux !', fn: startDuo, duo: true };
+  /* pas besoin d'être pile sous lui : à portée du banc, dans l'eau ou depuis la berge */
+  if (azurNeeded() && G.azur && A.state === 'fly' && A.target?.alive && flatDist(A.target.pos, player.pos) < (inWater() ? 18 : 16)
+    /* depuis la berge, sans masquer la conversation avec un voisin */
+    && (inWater() || (!Object.values(NPCS).some(n => !n.hidden && n.pos.distanceTo(player.pos) < 3.6) && duoSpot(A.target.pos.x, A.target.pos.z)))) return { label: '🐦 Pêcher à deux !', fn: startDuo, duo: true };
   if (A.state !== 'perch' || Math.hypot(player.pos.x - A.home.x, player.pos.z - A.home.z) > 4.8) return null;
   return { label: 'Parler à Azur', fn: azurTalk };
 }
@@ -2827,9 +2836,9 @@ function updateAzur(dt, time) {
   const helping = G.azur && need;
   if (helping && Math.hypot(P.x - A.home.x, P.z - A.home.z) < 130) {
     A.state = 'fly';
-    /* le banc le plus proche du joueur ; il n'en change que si sa cible est prise ou loin */
-    let t = A.target;
-    if (!t?.alive || Math.hypot(t.pos.x - P.x, t.pos.z - P.z) > 30) { t = null; let bd = 1e9; for (const f of prey) if (f.alive && f.type === 'gardon') { const d = Math.hypot(f.pos.x - P.x, f.pos.z - P.z); if (d < bd) { bd = d; t = f; } } A.target = t; }
+    /* Azur suit le banc le plus proche du joueur (avec une marge, pour ne pas hésiter entre deux) */
+    let t = null, bd = 1e9; for (const f of prey) if (f.alive && f.type === 'gardon') { const d = flatDist(f.pos, P); if (d < bd) { bd = d; t = f; } }
+    if (A.target?.alive && flatDist(A.target.pos, P) < bd + 5) t = A.target; A.target = t;
     if (t) {
       azurFly(t.pos.x + Math.sin(time * 1.6) * .5, 3.2 + Math.sin(time * 5) * .12, t.pos.z + Math.cos(time * 1.6) * .5, 14, dt, Math.atan2(P.x - A.pos.x, P.z - A.pos.z));
       /* il montre le banc par des ronds dans l'eau */
@@ -2980,7 +2989,10 @@ function updateFishing(dt, time) {
 }
 
 /* ===== La pêche à deux : Azur plonge dans le banc, le gardon jaillit, la loutre l'attrape au vol ===== */
-const JUMP_T = .22;
+/* DUO_T : durée du vol du gardon. Autour du bond idéal le temps ralentit : le bouton passe au vert
+   et reste vert plus d'une seconde. Un appui trop tôt ne coûte rien. */
+const JUMP_T = .22, DUO_T = 1.7, EARLY = .3, LATE = .12;
+const duoSlow = c => c.miss > 1 ? .18 : .28;
 function duoRing(color, width) {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.arc(64, 64, 58, 0, TAU); g.stroke();
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
@@ -2990,16 +3002,24 @@ let duoRings = null, duoSilver = null;
 const duoSay = text => { $('duoText').textContent = text; };
 function duoShout(text) { const m = $('duoMsg'); m.textContent = text; m.classList.add('on'); clearTimeout(duoShout.timer); duoShout.timer = setTimeout(() => m.classList.remove('on'), 850); }
 const duoCount = () => { const n = G.bag.gardon || 0, m = azurCount(); $('duoCount').textContent = '🐟'.repeat(Math.min(n, m)) + '○'.repeat(Math.max(0, m - n)); };
-const wetAt = (x, z) => groundAt(x, z) < -.75;
+/* une place dans l'eau à quelques pas du banc, le plus près possible de la loutre */
+function duoSpot(sx, sz) {
+  const a0 = Math.atan2(player.pos.x - sx, player.pos.z - sz);
+  for (const r of [3.4, 2.8, 4.2]) for (let k = 0; k < 24; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .262, x = sx + Math.sin(a) * r, z = sz + Math.cos(a) * r; if (groundAt(x, z) < -.66) return { x, z }; }
+  return null;
+}
+/* le gros bouton dit quoi faire : attendre (rond qui se referme) ou bondir (vert) */
+function duoButton(state, k = 0) {
+  const b = $('duoHop'); if (b.dataset.s !== state) { b.dataset.s = state; b.textContent = state === 'go' ? 'Hop !' : 'Attends…'; }
+  b.style.setProperty('--k', k.toFixed(3));
+}
 function startDuo() {
   if (G.cine || !azurNeeded() || !A.target?.alive) return;
   const P = player, sx = A.target.pos.x, sz = A.target.pos.z;
-  /* la loutre se place à 3,4 m du banc, de préférence là où elle était */
-  const a0 = Math.atan2(P.pos.x - sx, P.pos.z - sz); let a = null, sa = 0;
-  for (let k = 0; k < 24 && a === null; k++) { const t = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .262; if (wetAt(sx + Math.sin(t) * 3.4, sz + Math.cos(t) * 3.4) && wetAt(sx, sz)) a = t; }
-  if (a === null) { a = a0; sa = 1; }
-  const O = new THREE.Vector3(sx + Math.sin(a) * 3.4, -.07, sz + Math.cos(a) * 3.4), S = new THREE.Vector3(sx, -.2, sz);
-  if (sa) { O.set(P.pos.x, -.07, P.pos.z); S.set(P.pos.x - Math.sin(a) * 3.4, -.2, P.pos.z - Math.cos(a) * 3.4); }
+  const spot = duoSpot(sx, sz), a = Math.atan2(P.pos.x - sx, P.pos.z - sz);
+  if (!spot && !inWater()) return;
+  const O = new THREE.Vector3(spot ? spot.x : P.pos.x, -.07, spot ? spot.z : P.pos.z), S = new THREE.Vector3(sx, -.2, sz);
+  if (!spot) S.set(P.pos.x - Math.sin(a) * 3.4, -.2, P.pos.z - Math.cos(a) * 3.4);
   const f = new THREE.Vector3(S.x - O.x, 0, S.z - O.z).normalize();
   const C = new THREE.Vector3(O.x + f.x * 1.15, 1.55, O.z + f.z * 1.15), E = new THREE.Vector3(O.x - f.x * 1.5, -.2, O.z - f.z * 1.5);
   const uc = flatDist(S, C) / flatDist(S, E), H = (C.y + .2) / (4 * uc * (1 - uc));
@@ -3011,42 +3031,47 @@ function startDuo() {
     for (let d = 2; d <= 11; d += 1.5) { const x = mid.x + dx / l * d, z = mid.z + dz / l * d; v += Math.max(0, heightAt(x, z) - .6 - d * .12); for (const b of BLOCKERS) if (Math.hypot(x - b.x, z - b.z) < b.r && Math.abs(b.y - 3) < b.r + 1) v += 1.5; }
     if (v < score) { score = v; side = new THREE.Vector3(dx / l, 0, dz / l); }
   }
-  const fish = fishModel('gardon'); fish.scale.setScalar(1.15); fish.visible = false; scene.add(fish);
+  const fish = fishModel('gardon'); fish.scale.setScalar(1.7); fish.visible = false; scene.add(fish);
   /* au soleil, ses écailles d'argent étincellent */
-  duoSilver ||= (() => { const m = fishMat.clone(); if (m.emissive) m.emissive.set(0x6f8b96); return m; })();
+  duoSilver ||= (() => { const m = fishMat.clone(); if (m.emissive) m.emissive.set(0x3d5058); return m; })();
   fish.traverse(m => { if (m.isMesh) m.material = duoSilver; });
   G.cine = { type: 'duo', t: 0, S, O, C, E, f, H, uc, side, mid, fish, phase: 'rise', pt: 0, miss: 0, round: 0, tap: null, mouth: null, hopFrom: new THREE.Vector3(), hopTo: new THREE.Vector3(), from: A.pos.clone() };
   duoRings ||= [duoRing('#ffd153', 10), duoRing('#ffffff', 7)];
   $('hud').classList.add('hidden'); $('joy').classList.add('hidden'); $('prompt').classList.add('hidden'); $('duo').classList.remove('hidden');
   input.clear(); kHide(); P.rest = false; P.lunge = 0; P.speed = 0; P.showT = 0; P.vy = 0; P.mode = 'surface'; P.carry?.removeFromParent(); P.carry = null; lockMark.visible = false; stopEating();
   P.pos.copy(O); P.yaw = Math.atan2(f.x, f.z); P.air = 100;
-  duoCount(); duoSay('Quand les deux ronds se rejoignent : Hop !'); azurSay('Regarde bien l’eau…'); updateCamera(.016, 0, true);
+  duoCount(); duoButton('wait'); duoSay('Quand le bouton passe au vert : Hop !'); azurSay('Regarde bien l’eau…'); updateCamera(.016, 0, true);
 }
 function duoPhase(c, phase) { c.phase = phase; c.pt = 0; }
 function duoTap() {
-  const c = G.cine; if (!c || c.type !== 'duo' || c.phase !== 'leap' || c.tap !== null) return;
-  c.tap = c.pt; const o = player.otter, b = $('duoHop'); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120);
-  /* on vise pour que la gueule arrive exactement sur le rond doré */
+  const c = G.cine; if (!c || c.type !== 'duo' || c.phase !== 'leap' || c.tap !== null || c.lost || c.pt < c.lock) return;
+  const b = $('duoHop'), tPass = c.uc * DUO_T;
+  if (c.ft < tPass - EARLY) {
+    /* trop tôt : la loutre ne part pas, on attend juste un instant */
+    c.lock = c.pt + .25; b.classList.add('nope'); setTimeout(() => b.classList.remove('nope'), 250); duoSay('Attends le vert…'); SFX.pop(); return;
+  }
+  c.tap = c.pt; c.ftTap = c.ft; c.perfect = Math.abs(c.ft - tPass) < .08; const o = player.otter; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120);
+  /* la gueule arrive exactement là où sera le gardon à la fin du bond */
   o.group.position.copy(c.O); o.body.rotation.x = -.85; o.group.updateMatrixWorld(true);
   const m = o.mouth.getWorldPosition(new THREE.Vector3()).sub(o.group.position);
-  c.hopFrom.copy(c.O); c.hopTo.copy(c.C).sub(m); SFX.splash(); splash(c.O.x, c.O.z, .9);
+  c.hopFrom.copy(c.O); duoFishAt(c, (c.ftTap + JUMP_T * duoSlow(c)) / DUO_T, c.hopTo).sub(m); SFX.splash(); splash(c.O.x, c.O.z, .9);
 }
 function duoFishAt(c, u, out) { out.set(lerp(c.S.x, c.E.x, u), -.2 + 4 * c.H * u * (1 - u), lerp(c.S.z, c.E.z, u)); return out; }
 function updateDuo(dt) {
   const c = G.cine, P = player, o = P.otter; c.t += dt; c.pt += dt;
-  const T = Math.min(2.2, [1.75, 1.6, 1.45, 1.35][Math.min(c.round, 3)] + c.miss * .22), tPass = c.uc * T;
+  const T = DUO_T, tPass = c.uc * T, open = tPass - EARLY;
   let y = -.07 + Math.sin(c.t * 2.4) * .025, x = c.O.x, z = c.O.z, pitch = 0, hop = false;
   /* Azur : monte, plane au-dessus du banc, pique, puis fait la fête */
-  const above = V1.set(c.S.x, 4.6, c.S.z);
+  const above = V1.set(c.S.x, 4, c.S.z), up = c.round || c.miss ? .45 : .9;
   if (c.phase === 'rise') {
-    const k = smooth(0, 1, c.pt / 1.1); A.pos.lerpVectors(c.from, above, k); A.pos.y += Math.sin(c.t * 9) * .06 * k;
+    const k = smooth(0, 1, c.pt / (up * .8)); A.pos.lerpVectors(c.from, above, k); A.pos.y += Math.sin(c.t * 9) * .06 * k;
     if (Math.random() < dt * 5) addRipple(c.S.x + rr(-.5, .5), c.S.z + rr(-.5, .5), 1.6);
-    if (c.pt > 1.5) { duoPhase(c, 'dive'); c.from.copy(A.pos); SFX.chirp(); }
+    if (c.pt > up) { duoPhase(c, 'dive'); c.from.copy(A.pos); SFX.chirp(); }
   } else if (c.phase === 'dive') {
-    const k = Math.min(1, c.pt / .34); A.pos.set(c.S.x, lerp(c.from.y, -.4, k * k), c.S.z);
+    const k = Math.min(1, c.pt / .3); A.pos.set(c.S.x, lerp(c.from.y, -.4, k * k), c.S.z);
     for (let i = 0; i < 3; i++) emit(A.pos.x, A.pos.y + .5, A.pos.z, { spread: .3, vy: .6, life: .55, size: .17, color: pick([0x3fe0e8, 0x9ff4ff, 0xffffff]) });
     if (k >= 1) {
-      duoPhase(c, 'leap'); c.tap = null; c.caught = false; c.fish.visible = true; SFX.splash(); splash(c.S.x, c.S.z, 1.7);
+      duoPhase(c, 'leap'); c.tap = null; c.caught = false; c.lost = false; c.ft = 0; c.lock = 0; c.fish.visible = true; SFX.splash(); splash(c.S.x, c.S.z, 1.7);
       for (let i = 0; i < 40; i++) { const q = i / 40 * TAU; emit(c.S.x + Math.cos(q) * .5, .1, c.S.z + Math.sin(q) * .5, { vr: 1.2, vy: 4.6, g: 11, life: .9, size: .17, color: 0xeafcff }); }
     }
   } else {
@@ -3054,42 +3079,43 @@ function updateDuo(dt) {
   }
   /* le gardon jaillit en arc, et la loutre bondit */
   if (c.phase === 'leap') {
-    const u = c.pt / T;
+    /* le temps du gardon : au ralenti tant qu'on peut le saisir */
+    if (c.tap !== null) c.ft = c.ftTap + duoSlow(c) * Math.min(c.pt - c.tap, JUMP_T);
+    else c.ft += dt * (!c.lost && c.ft >= open ? duoSlow(c) : 1);
+    const u = c.ft / T;
     if (c.tap !== null) {
       const k = (c.pt - c.tap) / JUMP_T;
       if (k <= 1) { const e = Math.sin(clamp(k, 0, 1) * Math.PI / 2); x = lerp(c.hopFrom.x, c.hopTo.x, e); y = lerp(c.hopFrom.y, c.hopTo.y, e); z = lerp(c.hopFrom.z, c.hopTo.z, e); pitch = -.85; hop = true; }
       else {
-        if (c.judged === undefined) {
-          c.judged = true; const err = Math.abs(c.tap + JUMP_T - tPass);
-          if (err < .3) {
-            c.caught = true; c.miss = 0; c.round++; G.bag.gardon = (G.bag.gardon || 0) + 1; duoCount();
-            const cm = Math.round(rr(17, 30)); if (cm > (G.best.gardon || 0)) G.best.gardon = cm;
-            duoShout(err < .11 ? '✨ Parfait !' : 'Attrapé !'); duoSay(err < .11 ? 'Quel saut ! Azur en reste bec ouvert.' : 'Joli ! Un gardon de ' + cm + ' cm.'); SFX.win(); SFX.chirp(); burstAt(c.C);
-            c.mouth = fishModel('gardon'); c.mouth.scale.setScalar(.62); c.mouth.rotation.set(0, Math.PI / 2, 0); o.mouth.add(c.mouth); c.fish.visible = false; save();
-          } else { c.miss++; duoShout(c.tap + JUMP_T < tPass ? 'Trop tôt !' : 'Trop tard !'); duoSay('Pas grave, Azur recommence.'); SFX.bad(); }
+        if (!c.caught) {
+          c.caught = true; c.miss = 0; c.round++; G.bag.gardon = (G.bag.gardon || 0) + 1; duoCount();
+          const cm = Math.round(rr(17, 30)); if (cm > (G.best.gardon || 0)) G.best.gardon = cm;
+          duoShout(c.perfect ? '✨ Parfait !' : 'Attrapé !'); duoSay(c.perfect ? 'Quel saut ! Azur en reste bec ouvert.' : 'Joli ! Un gardon de ' + cm + ' cm.'); SFX.win(); SFX.chirp(); burstAt(c.C);
+          c.mouth = fishModel('gardon'); c.mouth.scale.setScalar(.62); c.mouth.rotation.set(0, Math.PI / 2, 0); o.mouth.add(c.mouth); c.fish.visible = false; save();
         }
         const k2 = Math.min(1, (c.pt - c.tap - JUMP_T) / .42); x = lerp(c.hopTo.x, c.O.x, k2); z = lerp(c.hopTo.z, c.O.z, k2); y = lerp(c.hopTo.y, -.07, k2 * k2); pitch = lerp(-.85, .5, k2); hop = k2 < 1;
         if (k2 >= 1 && !c.landed) { c.landed = true; splash(c.O.x, c.O.z, 1.1); SFX.splash(); }
       }
-    } else if (u > c.uc + .2 && !c.late) { c.late = true; c.miss++; duoShout('Il file !'); duoSay('Touche « Hop ! » quand les deux ronds se rejoignent.'); }
+    } else if (c.ft > tPass + LATE && !c.lost) { c.lost = true; c.miss++; duoShout('Il file !'); duoSay('Pas grave, Azur recommence.'); SFX.bad(); }
     if (!c.caught) {
       if (u < 1) {
         duoFishAt(c, u, c.fish.position); duoFishAt(c, u + .03, V2); c.fish.lookAt(V2); c.fish.children[1].rotation.y = Math.sin(c.t * 30) * .6;
         if (Math.random() < dt * 40) emit(c.fish.position.x, c.fish.position.y, c.fish.position.z, { spread: .3, vy: -.3, g: 6, life: .6, size: .1, color: pick([0xffffff, 0xcdeeff, 0xfff2a8]) });
       } else if (c.fish.visible) { c.fish.visible = false; splash(c.E.x, c.E.z, .7); SFX.splash(); }
     }
-    const done = c.tap !== null ? c.pt > c.tap + JUMP_T + 1.3 : c.pt > T + .7;
+    const done = c.tap !== null ? c.pt > c.tap + JUMP_T + .8 : c.ft > T + .25;
     if (done) {
-      c.mouth?.removeFromParent(); c.mouth = null; c.fish.visible = false; c.judged = undefined; c.tap = null; c.late = false; c.landed = false;
+      c.mouth?.removeFromParent(); c.mouth = null; c.fish.visible = false; c.tap = null; c.landed = false;
       if (!azurNeeded()) return endDuo(true);
-      duoPhase(c, 'rise'); c.from.copy(A.pos); duoSay(c.miss > 1 ? 'Prends ton temps : attends que le rond blanc touche l’or.' : 'Encore un !');
+      duoPhase(c, 'rise'); c.from.copy(A.pos); duoSay(c.miss ? 'Touche dès que le bouton devient vert.' : 'Encore un !');
     }
   }
-  /* les deux ronds : l'or est fixe, le blanc se referme au bon moment */
-  const [gold, white] = duoRings, show = c.phase === 'leap' && c.tap === null && c.pt < tPass + .08;
-  gold.visible = c.phase !== 'rise' && !c.caught && c.tap === null; white.visible = show;
-  gold.position.copy(c.C); white.position.copy(c.C); const left = clamp((tPass - JUMP_T - c.pt) / (tPass - JUMP_T), 0, 1);
-  gold.scale.setScalar(1.15 + (show && left < .12 ? .18 : 0)); white.scale.setScalar(1.15 + left * 3); white.material.color.set(left < .12 ? 0x9bff7a : 0xffffff);
+  /* le rond doré marque l'endroit ; le blanc se referme, puis tout passe au vert */
+  const [gold, white] = duoRings, live = c.phase === 'leap' && c.tap === null && !c.lost, go = live && c.ft >= open, left = live ? clamp(1 - c.ft / open, 0, 1) : 1;
+  gold.visible = c.phase !== 'rise' && !c.caught && !c.lost && c.tap === null; white.visible = live && !go;
+  gold.position.copy(c.C); white.position.copy(c.C); gold.material.color.set(go ? 0x8dff6a : 0xffffff);
+  gold.scale.setScalar(go ? 1.35 + Math.sin(c.t * 14) * .1 : 1.15); white.scale.setScalar(1.15 + left * 2.5);
+  duoButton(go ? 'go' : 'wait', live && !go ? left : 0);
   P.pos.set(x, y, z); o.group.position.copy(P.pos); o.group.rotation.y = P.yaw; o.body.rotation.x = damp(o.body.rotation.x, pitch, 18, dt);
   o.pose(dt, { swim: true, surface: !hop, speed: hop ? 10 : .6 });
   A.yaw = Math.atan2(c.O.x - A.pos.x, c.O.z - A.pos.z); A.g.rotation.y = A.yaw; A.g.visible = true; A.mark.visible = false; azurPose(c.t, c.phase === 'dive' ? 'dive' : 'fly');
@@ -3098,7 +3124,7 @@ function updateDuo(dt) {
 function duoCamera(dt, snap) {
   const c = G.cine, portrait = camera.aspect < .8, d = portrait ? 11.2 : 8.8;
   camPos.set(c.mid.x + c.side.x * d, portrait ? 3.5 : 2.7, c.mid.z + c.side.z * d); camPos.y = Math.max(camPos.y, heightAt(camPos.x, camPos.z) + .8);
-  camTarget.set(c.mid.x, portrait ? 1.35 : 2, c.mid.z);
+  camTarget.set(c.mid.x, portrait ? 1.35 : 1.8, c.mid.z);
   const fov = portrait ? 56 : 46; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (snap) camera.position.copy(camPos); else camera.position.lerp(camPos, 1 - Math.exp(-4 * dt));
   camera.lookAt(camTarget);

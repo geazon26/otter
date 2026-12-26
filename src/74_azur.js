@@ -74,7 +74,10 @@ function azurSay(text) { toast('🐦 Azur : « ' + text + ' »'); chirp(); }
 const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function azurContext() {
   if (picnicReady()) return Math.hypot(player.pos.x - A.seat.x, player.pos.z - A.seat.z) < 6 ? { label: '🍽️ Déguster avec Azur', fn: startPicnic } : null;
-  if (azurNeeded() && G.azur && inWater() && A.state === 'fly' && A.target?.alive && flatDist(A.pos, player.pos) < 13) return { label: '🐦 Pêcher à deux !', fn: startDuo, duo: true };
+  /* pas besoin d'être pile sous lui : à portée du banc, dans l'eau ou depuis la berge */
+  if (azurNeeded() && G.azur && A.state === 'fly' && A.target?.alive && flatDist(A.target.pos, player.pos) < (inWater() ? 18 : 16)
+    /* depuis la berge, sans masquer la conversation avec un voisin */
+    && (inWater() || (!Object.values(NPCS).some(n => !n.hidden && n.pos.distanceTo(player.pos) < 3.6) && duoSpot(A.target.pos.x, A.target.pos.z)))) return { label: '🐦 Pêcher à deux !', fn: startDuo, duo: true };
   if (A.state !== 'perch' || Math.hypot(player.pos.x - A.home.x, player.pos.z - A.home.z) > 4.8) return null;
   return { label: 'Parler à Azur', fn: azurTalk };
 }
@@ -110,9 +113,9 @@ function updateAzur(dt, time) {
   const helping = G.azur && need;
   if (helping && Math.hypot(P.x - A.home.x, P.z - A.home.z) < 130) {
     A.state = 'fly';
-    /* le banc le plus proche du joueur ; il n'en change que si sa cible est prise ou loin */
-    let t = A.target;
-    if (!t?.alive || Math.hypot(t.pos.x - P.x, t.pos.z - P.z) > 30) { t = null; let bd = 1e9; for (const f of prey) if (f.alive && f.type === 'gardon') { const d = Math.hypot(f.pos.x - P.x, f.pos.z - P.z); if (d < bd) { bd = d; t = f; } } A.target = t; }
+    /* Azur suit le banc le plus proche du joueur (avec une marge, pour ne pas hésiter entre deux) */
+    let t = null, bd = 1e9; for (const f of prey) if (f.alive && f.type === 'gardon') { const d = flatDist(f.pos, P); if (d < bd) { bd = d; t = f; } }
+    if (A.target?.alive && flatDist(A.target.pos, P) < bd + 5) t = A.target; A.target = t;
     if (t) {
       azurFly(t.pos.x + Math.sin(time * 1.6) * .5, 3.2 + Math.sin(time * 5) * .12, t.pos.z + Math.cos(time * 1.6) * .5, 14, dt, Math.atan2(P.x - A.pos.x, P.z - A.pos.z));
       /* il montre le banc par des ronds dans l'eau */

@@ -13,7 +13,7 @@ PLAY='''()=>{
    if(q.picnic){ const A=g.A, P=g.player, click=()=>document.querySelector('#dlgChoices button.go')?.click(), shut=()=>document.getElementById('dlg').classList.contains('hidden');
      tp(A.home.x+2.6,A.home.z); P.mode='land'; step(10); g.doAction(); for(let i=0;i<8&&!shut();i++) click(); log.push('azur '+g.G.azur);
      let ok=false; for(let i=0;i<600&&!ok;i++){ const f=A.target; if(f){ P.pos.set(f.pos.x+3,-.07,f.pos.z); if(g.heightAt(P.pos.x,P.pos.z)>-.8) P.pos.set(f.pos.x,-.07,f.pos.z); P.mode='surface'; } step(1); ok=!!g.azurContext()?.duo; }
-     g.doAction(); const started=g.G.cine?.type; let guard=0; while(g.G.cine?.type==='duo'&&guard++<3000){ const c=g.G.cine; if(c.phase==='leap'&&c.tap===null){ const T=Math.min(2.2,[1.75,1.6,1.45,1.35][Math.min(c.round,3)]+c.miss*.22); if(c.pt>=c.uc*T-.25) g.duoTap(); } step(1); }
+     g.doAction(); const started=g.G.cine?.type; let guard=0; while(g.G.cine?.type==='duo'&&guard++<3000){ const c=g.G.cine; if(document.getElementById('duoHop').dataset.s==='go') g.duoTap(); step(1); }
      const scene=g.G.cine&&g.G.cine.type; for(let i=0;i<10&&g.G.cine;i++){ step(20); g.cineNext(); }
      log.push((g.G.qi===k+1&&started==='duo'&&scene==='picnic'?'done ':'FAIL ')+q.t+' '+(guard*.05).toFixed(0)+'s '+JSON.stringify(g.G.bag)); if(g.G.qi!==k+1)break; continue; }
    if(q.type==='dive'){ tp(g.POND.x,g.POND.z,-.07); g.player.mode='surface'; g.input.down=true; step(30); g.input.down=false; }

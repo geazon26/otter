@@ -34,7 +34,7 @@ Règles : tout doit rester jouable au tactile (téléphone) ; textes en françai
 - Kotaro (73_kotaro.js) : seulement aux missions de pêche en mer (`seaMission`, près de la côte, au plus une fois) et au vol du Saumon d’Or avant le festin. Ne pas l’ajouter ailleurs.
 
 ## Azur (74_azur.js) et pêche à deux (76_duo.js)
-- Mission 2 (index 1, `picnic:true`) : les gardons `wary` sont imprenables à la nage. Près d’Azur, « Pêcher à deux » lance `G.cine.type==='duo'` : il plonge, le gardon jaillit, « Hop ! » quand les ronds se rejoignent (4 prises), puis le pique-nique s’enchaîne.
+- Mission 2 (index 1, `picnic:true`) : les gardons `wary` sont imprenables à la nage. « Pêcher à deux » (dans l’eau ou depuis la berge, à portée du banc) lance `G.cine.type==='duo'` : 4 prises puis pique-nique. Le bouton affiche « Attends… » puis « Hop ! » vert (temps ralenti, ~1,4 s) ; un appui trop tôt est sans conséquence. Garder cette tolérance.
 - `azurSpot()` choisit la berge (calculé avant la végétation ; `nearPicnic` garde le coin dégagé).
 
 ## Personnages (70_game.js)
