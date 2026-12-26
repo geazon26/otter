@@ -1,0 +1,9 @@
+/* interface façon papier kraft cousu */
+.card,#cineBox,#cineEnd,#duoTop,#catchCard{background:linear-gradient(180deg,rgba(128,88,52,.93),rgba(98,66,40,.93));border:2px dashed rgba(255,238,204,.75);box-shadow:0 0 0 4px rgba(108,73,44,.92),0 10px 24px rgba(0,0,0,.35);backdrop-filter:none;-webkit-backdrop-filter:none}
+.rb{background:radial-gradient(circle at 38% 30%,#a8764a,#6d472b);border:2px dashed rgba(255,238,204,.8);box-shadow:0 0 0 3px #5b3b24,0 5px 10px rgba(0,0,0,.35)}
+.rb.main{background:radial-gradient(circle at 38% 30%,#ffc766,#d9772f)}
+.rb:active,.rb.on{background:#d9a25c}
+#mm{border:5px solid #7a5232;outline:2px dashed #ffeecc;outline-offset:-5px}
+#joy{border:3px dashed rgba(255,238,204,.7);background:rgba(120,82,50,.35)}
+#joy i{background:radial-gradient(circle at 38% 30%,#fff3da,#d8b98a);box-shadow:inset 0 0 0 4px rgba(140,98,60,.35)}
+#chapter{background:linear-gradient(90deg,transparent,rgba(110,74,44,.9) 22%,rgba(110,74,44,.9) 78%,transparent)}

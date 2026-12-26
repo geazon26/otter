@@ -1,7 +1,8 @@
 # La Vallée des Loutres — notes projet (garder court)
 Jeu 3D navigateur, Three.js r160 (CDN jsdelivr), un seul index.html. Aucune capacité d'artefact (pas de discussion IA, ne pas la remettre ; « Discuter » = questions toutes prêtes).
 Docs : `docs/ARCHI.md` (code, tests), `docs/DESIGN.md` (histoire, missions), `docs/DECISIONS.md` (choix à ne pas défaire). Les garder courts.
-Publication : `python3 build.py`, puis commit de `src/` et `index.html` sur `main` (GitHub Pages sert la racine). Dépôt public : rien de personnel dedans.
+Deux éditions : `index.html` (première) et `v2/index.html` (« cousue main », style maquette en feutre et carton).
+Publication : `python3 build.py` construit les deux, puis commit de `src/`, `v2/`, `index.html` sur `main` (GitHub Pages sert la racine). Dépôt public : rien de personnel dedans.
 Build : `python3 build.py` assemble src/00_page.html + src/*.js (un seul module, ordre alphabétique).
 - 10_core outils, rendu, instancing · 20_world relief (rivière/étang/mer), groundAt
 - 30_sky_water cycle jour/nuit, shader d'eau, particules · 40_flora végétation, terrier
@@ -43,3 +44,9 @@ Règles : tout doit rester jouable au tactile (téléphone) ; textes en françai
 
 ## Sauvegarde
 - Auto dans `localStorage` (`loutres-v1`) + code `LOUTRE1-…` (menu « Ma sauvegarde », écran titre « J’ai un code ») validé par `readCode`. Pas de serveur.
+
+## Édition cousue main (`v2/`)
+- `v2/src/` s'ajoute à `src/` ; un fichier de même nom le remplace (seul `35_post.js` : occlusion ambiante, flou de profondeur). Le reste redéfinit des fonctions (`broadleaf = …`) : tout correctif de jeu va dans `src/` et vaut pour les deux.
+- Un générateur redéfini appelle d'abord l'original (mêmes tirages `R()`) : positions des arbres et rochers identiques.
+- `16_craft_tex` matières, `41_craft_decor` végétation / sol / herbe, `55_craft_otter` tricot et yeux boutons, `86_craft_scene` ciel, eau, nuages, fanions. CSS : `v2/page.css`.
+- Sauvegarde partagée avec la première (même clé). Tests : `PAGE=v2/index.html python3 tests/…`.

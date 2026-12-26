@@ -17,7 +17,7 @@ async def boot(p, w=1100, h=680, mobile=False):
     await pg.route('**/*', r)
     await pg.add_init_script('window.__hold=true')
     t=time.time()
-    await pg.goto((ROOT/'index.html').as_uri())
+    await pg.goto((ROOT/os.environ.get('PAGE','index.html')).as_uri())
     try:
         await pg.wait_for_function('window.__game', timeout=120000)
     except Exception as e:

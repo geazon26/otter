@@ -23,6 +23,8 @@
 | 85_guide | didacticiel, chapitres, journal |
 | 90_main | joueur, caméra, boucle |
 
+`v2/index.html` (édition cousue main) = les mêmes fichiers, remplacés ou complétés par `v2/src/`, plus `v2/page.css`. Voir `CLAUDE.md`.
+
 ## Tests
 Depuis la racine :
 
@@ -39,5 +41,5 @@ python3 tests/code_sauvegarde.py 390 720
 python3 tests/hasard.py 3          # jeu au hasard, graine 3
 ```
 
-Les tests lisent `index.html` en local et écrivent leurs captures dans `tests/shots/` (ignoré par git). `window.__hold=true` avant chargement fige la boucle ; `__game.frame(dt)` avance à la main. Sans GPU, le rendu est lent : couper `renderer.render` pendant les simulations.
+Les tests lisent `index.html` (ou la variable `PAGE`, ex. `v2/index.html`) en local et écrivent leurs captures dans `tests/shots/` (ignoré par git). `window.__hold=true` avant chargement fige la boucle ; `__game.frame(dt)` avance à la main. Sans GPU, le rendu est lent : couper `renderer.render` pendant les simulations.
 Pour voir les visages avec une caméra de test : `cam.layers.enable(1)`.

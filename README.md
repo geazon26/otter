@@ -3,6 +3,7 @@
 Petit jeu 3D en navigateur : la vie d'une loutre d'Asie à petites griffes. Rivière, étang, mer, missions, pêche et amis. Jouable au téléphone et à l'ordinateur, en français.
 
 **Jouer : https://geazon26.github.io/otter/**
+Édition cousue main : https://geazon26.github.io/otter/v2/
 
 ## Commandes (ordinateur)
 ZQSD / WASD ou flèches : se déplacer · Maj : sprinter · Espace : sauter, remonter · C : plonger · G : glisser sur le ventre · E : agir · B : besace · M : carte · F : se reposer · Échap : menu.
