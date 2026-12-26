@@ -11,6 +11,7 @@ Cible : un jeu cosy, beau, simple à comprendre. Fil rouge : retrouver Aty et Ui
 | Vieil Oru (`oru`) | conteur, saumons du large |
 | Azur | martin-pêcheur allié |
 | Kotaro | chipeur de poisson |
+| Mère Castor (`castor`) | au bord de l'étang, demande où sont les petits jeunes ; pas de mission (`ask`, `stay`) |
 | Aty, Ui | amis à retrouver |
 
 ## Missions

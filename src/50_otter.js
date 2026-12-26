@@ -130,10 +130,14 @@ class Otter {
     head.traverse(m => m.layers.set(1));
     /* petits détails invisibles de loin : paupières, narines, bouche, moustaches */
     this.tiny = []; head.traverse(m => { if (m.isLine || m.geometry?.type === 'TubeGeometry' || m.geometry?.type === 'TorusGeometry' || (m.geometry?.parameters?.radius || 1) <= .011) this.tiny.push(m); });
+    if (species === 'beaver') {
+      /* les deux grandes dents du castor */
+      for (const s of [-1, 1]) part(new THREE.BoxGeometry(.044, .082, .022), new THREE.MeshLambertMaterial({ color: 0xffe6a8, emissive: 0x2a2008 }), local(V.nose).add(new THREE.Vector3(s * .025, -.118, .004)));
+    }
     if (o.scarf) {
       const a = new THREE.TorusGeometry(.212, .05, 12, 36), b = new THREE.TorusGeometry(.2, .042, 10, 36); b.translate(0, 0, .055);
       const s = new THREE.Mesh(merge([paint(a, o.scarf), paint(b, o.scarf), box(.13, .3, .035, o.scarf, .08, -.3, .06)]), triMat(TEX.cloth, { scale: 3, contrast: .8 }));
-      s.position.set(0, .08, .13); s.quaternion.setFromUnitVectors(ZAXIS, V1.set(0, .5, .86).normalize()); s.castShadow = true; B.neck.add(s);
+      s.position.set(0, .08, .13); if (species === 'beaver') s.scale.setScalar(1.22); s.quaternion.setFromUnitVectors(ZAXIS, V1.set(0, .5, .86).normalize()); s.castShadow = true; B.neck.add(s);
     }
     if (o.bowtie) {
       const ring = new THREE.Mesh(paint(new THREE.TorusGeometry(.184, .016, 8, 36), o.bowtie), otterMat); ring.position.set(0, .06, .11); ring.quaternion.setFromUnitVectors(ZAXIS, V1.set(0, .45, .89).normalize()); B.neck.add(ring);

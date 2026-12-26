@@ -14,7 +14,7 @@ Règles : tout doit rester jouable au tactile (téléphone) ; textes en françai
 - `15_textures.js` textures procédurales (`buildTextures()` avant le terrain) + `triMat`.
 - `35_post.js` `Post.render` : décor → reflet plan → eau et particules (`fxScene`, sans lumières : ne pas y mettre de matériaux éclairés) → halo → étalonnage. Qualité 0/1/2, baisse auto si fps < 25.
 - `45_home.js` terrier, feu (`FIRE`), intérieur `Den` (scène séparée).
-- Modèles : `tools/model.py` → `src/48_otterdata.js` (ne pas éditer à la main ; scikit-image, fast-simplification). Trois variantes sur le même squelette : `otter`, `tripod` (Pip, sans patte arrière gauche), `cat` (Mister Cat), choisies par `look.species`.
+- Modèles : `tools/model.py` → `src/48_otterdata.js` (ne pas éditer à la main ; scikit-image, fast-simplification). Quatre variantes sur le même squelette : `otter`, `tripod` (Pip, sans patte arrière gauche), `cat` (Mister Cat), `beaver` (Mère Castor), choisies par `look.species`.
 - `50_otter.js` : SkinnedMesh, os, poses (`pose(dt, s)`), fourrure en coques (`setFur`).
 - Pêche : `75_fishing.js` (cible, bond, prise, records `G.best`) ; poissons dans `60_fauna.js` (`stam` : fatigue, `dodge` : esquive).
 - Nage : `updatePlayer`. On reste en surface ; seul le bouton Plonger fait descendre (sous l’eau le regard dirige). Ne pas remettre la plongée « au regard » depuis la surface.

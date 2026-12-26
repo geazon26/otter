@@ -1,6 +1,7 @@
 # Modèles : champ de distance -> maillage -> poids de squelette -> src/48_otterdata.js
-# Trois variantes partagent le même squelette (donc les mêmes animations) :
+# Quatre variantes partagent le même squelette (donc les mêmes animations) :
 #   otter  : la loutre cendrée      tripod : Pip, sans patte arrière gauche      cat : Mister Cat
+#   beaver : Mère Castor, trapue, queue plate
 import numpy as np, base64, json, pathlib
 from skimage.measure import marching_cubes
 import fast_simplification as fs
@@ -90,6 +91,33 @@ def cat_prims():
         cone((s*.265,.25,-.38),(s*.255,.095,-.56),.08,.052,'shin'+L,None,.04)
         ell((s*.258,.056,-.49),(.07,.05,.105),'foot'+L,.03)
         for t in (-1,0,1): ell((s*.258+t*.038,.036,-.4-abs(t)*.012),(.027,.028,.032),'foot'+L,.012)
+def beaver_prims():
+    ell((0,.47,-.54),(.355,.335,.42),'hips',.1)          # bien ronde
+    ell((0,.47,-.18),(.335,.315,.46),'spine',.14)
+    ell((0,.49,.2),(.305,.3,.39),'chest',.14)
+    cone((0,.52,.4),(0,.72,.80),.265,.215,'neck','neck',.13)
+    ell((0,.80,.93),(.262,.218,.228),'head',.08)
+    for s in (-1,1):
+        ell((s*.15,.73,.98),(.13,.11,.13),'head',.05)       # bajoues
+        ell((s*.07,.73,1.135),(.088,.07,.075),'head',.022)  # babines
+        ell((s*.19,.985,.86),(.062,.07,.038),'head',.018, -.1, s*.4, -s*.35)  # petites oreilles rondes
+    ell((0,.765,1.1),(.11,.085,.115),'head',.035)
+    ell((0,.665,1.07),(.085,.048,.09),'head',.022)
+    # queue : attache ronde puis large palette plate
+    cone((0,.45,-.82),(0,.27,-1.1),.165,.07,'hips','tail1',.07)
+    ell((0,.22,-1.27),(.21,.044,.22),'tail2',.07)
+    ell((0,.19,-1.54),(.34,.038,.32),'tail3',.09)
+    ell((0,.165,-1.82),(.28,.034,.26),'tail4',.09)
+    for s,L in ((-1,'L'),(1,'R')):
+        cone((s*.19,.45,.33),(s*.24,.23,.29),.14,.084,'arm'+L,None,.085)
+        cone((s*.24,.23,.29),(s*.238,.085,.39),.084,.062,'fore'+L,None,.04)
+        ell((s*.24,.052,.43),(.082,.048,.09),'hand'+L,.032)
+        for t in (-1,0,1): ell((s*.24+t*.044,.036,.505-abs(t)*.012),(.028,.028,.034),'hand'+L,.012)
+        cone((s*.22,.45,-.56),(s*.31,.26,-.40),.215,.11,'thigh'+L,None,.09)
+        cone((s*.315,.25,-.38),(s*.295,.09,-.56),.1,.064,'shin'+L,None,.045)
+        ell((s*.3,.048,-.47),(.1,.044,.14),'foot'+L,.03)
+        for t in (-1,0,1): ell((s*.3+t*.056,.03,-.35-abs(t)*.018),(.033,.026,.046),'foot'+L,.016)
+
 def rot(p, rx, ry, rz):
     x,y,z = p[...,0],p[...,1],p[...,2]
     c,s_=np.cos(-ry),np.sin(-ry); x,z = c*x+s_*z, -s_*x+c*z
@@ -120,7 +148,9 @@ SCALE=2.5
 def build(species, tris):
     prims.clear()
     cat = species=='cat'
+    beaver = species=='beaver'
     if cat: cat_prims()
+    elif beaver: beaver_prims()
     else: otter_prims(species=='tripod')
     vox=.0115
     lo=np.array((-.52,-.03,-2.24),F); hi=np.array((.52,1.19,1.3),F)
@@ -177,6 +207,13 @@ def build(species, tris):
         tip=sm(-1.84,-1.9,z)
         paw=np.clip(sm(.19,.13,y+jit)*(sm(-1.0,-.9,z)),0,1)
         pale=np.clip(np.maximum.reduce([muzzle,blaze,bib,belly,tip]),0,1)
+    elif beaver:
+        eyes=[surf((0,.815,.93),(s*.45,.19,.86))[0] for s in (-1,1)]
+        nose=surf((0,.792,1.0),(0,0,1))[0]
+        muzzle=sm(.175,.12,np.sqrt(x*x*.8+((y-.70+jit)*1.5)**2+((z-1.15)*.8)**2))
+        belly=sm(.05,-.06,y+jit-np.interp(z,[-.8,-.4,.2,.5,.8],[.24,.33,.4,.52,.68]))*sm(-.75,-.55,z)*sm(1.0,.8,z)*sm(.26,.16,ax_)
+        pale=np.clip(np.maximum(muzzle,belly*.75),0,1)
+        paw=np.clip(np.maximum(sm(.2,.1,y+jit)*sm(-.95,-.85,z), sm(-.98,-1.1,z)),0,1).astype(F)
     else:
         eyes=[surf((0,.78,.93),(s*.45,.19,.86))[0] for s in (-1,1)]
         nose=surf((0,.748,1.0),(0,0,1))[0]
@@ -194,11 +231,16 @@ def build(species, tris):
     fur=np.where((z>1.08)&(y<.82),fur*.6,fur)
     fur*=1-.85*paw
     fur=np.where(z<-1.2,1. if cat else .75,fur)
+    if beaver: fur=np.where(z<-.98,0.,fur)      # la queue est nue et écailleuse
     pink=np.zeros(len(v),F)
     if cat:
         ear=(y>.955)&(z>.7)&(ax_>.12+np.maximum(1.04-y,0))
         fur[ear]=np.minimum(fur[ear],.3)
         pink=np.where(ear, sm(.45,.75,n[:,2])*sm(1.11,1.06,y), 0).astype(F)
+    elif beaver:
+        ear=(y>.93)&(z>.7)&(z<.98)&(ax_>.13)
+        fur[ear]=np.minimum(fur[ear],.3)
+        pink=np.where(ear, sm(.5,.8,n[:,2])*.5, 0).astype(F)
     else:
         ec=[np.array((s*.214,.9,.852),F) for s in (-1,1)]
         dear=np.min([np.linalg.norm(v-e,axis=1) for e in ec],0)
@@ -240,7 +282,7 @@ def build(species, tris):
 prims = []
 base = build('otter', 15000)
 base['bones'] = [[nm,BONES[nm][0],list(BONES[nm][1])] for nm in names]
-variants = {'tripod': build('tripod', 10000), 'cat': build('cat', 11000)}
+variants = {'tripod': build('tripod', 10000), 'cat': build('cat', 11000), 'beaver': build('beaver', 11000)}
 out=pathlib.Path(__file__).resolve().parent.parent/'src/48_otterdata.js'
 out.write_text('/* généré par tools/model.py : ne pas modifier à la main */\nconst OTTER_DATA = '+json.dumps(base,separators=(',',':'))+';\nconst OTTER_VARIANTS = '+json.dumps(variants,separators=(',',':'))+';\n')
 print('octets',out.stat().st_size)

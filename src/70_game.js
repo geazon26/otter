@@ -19,12 +19,15 @@ const NPCS = {
   oru: { name: 'Vieil Oru', role: 'Conteur des marées', look: { fur: 0x918b84, scarf: 0x7462c4, whisker: 0xffffff, scale: 1.12 },
     hello: ['Hmm. La marée m’avait annoncé une visite.', 'Assieds-toi, petit. La mer a tout son temps, et moi aussi.'],
     stories: ['Les rivières propres se font rares pour notre espèce. Celle-ci est précieuse : protège-la.', 'Les saumons remontent le courant pour retrouver l’eau de leur naissance. Têtus comme des loutrons.', 'On dit qu’au fond de l’étang dort un galet qui porte bonheur à qui sait plonger sans peur.'],
-    persona: 'un vieux conteur lent et poétique, amoureux de la mer' }
+    persona: 'un vieux conteur lent et poétique, amoureux de la mer' },
+  /* elle ne donne pas de mission : elle cherche les petits jeunes, rien de plus */
+  castor: { name: 'Mère Castor', role: 'Voisine de l’étang', look: { species: 'beaver', fur: 0x8a5530, cream: 0xe2bd8e, paw: 0x64432f, scarf: 0x5f9e58, scale: 1.16 }, stay: true,
+    ask: 'Ohé ! Dis-moi… où sont les petits jeunes ?' }
 };
 function buildCast() {
   const spots = {
     pip: { x: 43.5, z: 43 }, bako: findShore(POND.x, POND.z, .55, .85, 2.5), suri: { x: 40, z: coastZ(40) - 9 },
-    nila: findShore(26, 12, 1, -.12, 3), oru: { x: -40, z: coastZ(-40) - 8 }, aty: lostSpot('aty'), ui: lostSpot('ui')
+    nila: findShore(26, 12, 1, -.12, 3), castor: findShore(POND.x, POND.z, 1, .05, 2.5), oru: { x: -40, z: coastZ(-40) - 8 }, aty: lostSpot('aty'), ui: lostSpot('ui')
   };
   for (const [id, n] of Object.entries(NPCS)) {
     const s = spots[id]; n.id = id; n.o = new Otter(n.look); n.home = { x: s.x, z: s.z }; n.pos = n.o.group.position; n.pos.set(s.x, heightAt(s.x, s.z), s.z); n.yaw = R() * TAU; n.t = R() * 9; n.goal = null; scene.add(n.o.group);
@@ -81,7 +84,7 @@ function updateCast(dt, time) {
     }
     n.t -= dt; let speed = 0; const yaw0 = n.yaw;
     const hiding = G.hide && n.id === 'nila', talking = UI.talkingTo === n;
-    if (!talking && !hiding && d > 9) {
+    if (!talking && !hiding && !n.stay && d > 9) {
       if (n.t <= 0) { n.t = rr(4, 11); n.goal = R() < .6 ? { x: n.home.x + rr(-4, 4), z: n.home.z + rr(-4, 4) } : null; if (n.goal && heightAt(n.goal.x, n.goal.z) < .2) n.goal = null; }
       if (n.goal) { const gx = n.goal.x - n.pos.x, gz = n.goal.z - n.pos.z; if (Math.hypot(gx, gz) < .4) n.goal = null; else { speed = n.v = damp(n.v || 0, Math.min(1.9, Math.hypot(gx, gz) * 2), 4, dt); n.yaw += angDiff(n.yaw, Math.atan2(gx, gz)) * Math.min(1, dt * 3.5); n.pos.x += Math.sin(n.yaw) * speed * dt; n.pos.z += Math.cos(n.yaw) * speed * dt; pushOut(n.pos, .5); } }
     } else if (d < 12) n.yaw += angDiff(n.yaw, Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z)) * Math.min(1, dt * 4);
