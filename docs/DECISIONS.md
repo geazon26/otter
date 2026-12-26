@@ -10,3 +10,5 @@
 - Bulles des bébés rares, une seule à la fois.
 - Glissade sur le ventre : recharge 5 s.
 - La nouvelle présentation vit dans `v2/` : la première édition reste en ligne à la même adresse.
+- Les trois mondes ne doivent pas se ressembler : sol, ciel, couleurs, décor, tenues et interface propres à chacun.
+- Les fanions restent au chapitre 1.

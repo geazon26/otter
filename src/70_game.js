@@ -237,7 +237,7 @@ function snapshot() {
 function writeSave(s) { try { localStorage.setItem('loutres-v1', JSON.stringify(s)); } catch (e) { } }
 function save() { if (G.started) writeSave(snapshot()); }
 /* le code de sauvegarde : la partie en texte, à garder ou à porter sur un autre appareil */
-const saveCode = () => 'LOUTRE1-' + btoa(unescape(encodeURIComponent(JSON.stringify(snapshot()))));
+const saveCode = () => 'LOUTRE1-' + btoa(unescape(encodeURIComponent(JSON.stringify({ ...snapshot(), mondes: mondesRead() }))));
 function readCode(text) {
   try {
     const m = String(text).replace(/\s+/g, '').match(/LOUTRE1-([A-Za-z0-9+/=]+)/);

@@ -42,6 +42,7 @@ const SFX = (() => {
     paddle() { burst(.18, 900, .07); },
     step() { burst(.07, 320, .09); },
     chirp() { for (let i = 0; i < 3; i++) tone(3100 + Math.random() * 500, .09, { vol: .06, at: i * .085, slide: 700 }); },
+    note(f) { tone(f, .5, { type: 'triangle', vol: .13 }); tone(f * 2, .35, { vol: .05, at: .02 }); },
     bubble() { tone(300 + Math.random() * 300, .09, { vol: .05, slide: 500 }); },
     catch() { tone(523, .12, { vol: .14, type: 'triangle' }); tone(784, .2, { vol: .14, type: 'triangle', at: .09 }); },
     coin(i) { tone(PENTA[i % 8] * 2, .3, { vol: .12 }); tone(PENTA[i % 8] * 3, .2, { vol: .05, at: .05 }); },
@@ -158,6 +159,7 @@ function openMenu() {
     el('p', 'Jour ' + G.day + ' · ' + G.done + ' missions réussies · rang : ' + rankName(), '', b);
     el('button', 'Reprendre', 'pill', b).onclick = closePanel;
     el('button', '📜 Journal', 'pill', b).onclick = openJournal;
+    if (G.qi >= QUESTS.length) el('button', '🧭 Les trois mondes', 'pill', b).onclick = () => openWorlds();
     el('button', '💾 Ma sauvegarde', 'pill', b).onclick = openSave;
     el('button', '❓ Revoir le guide', 'pill', b).onclick = openTuto;
     el('button', SFX.muted ? '🔇 Son coupé' : '🔊 Son activé', 'pill', b).onclick = () => { SFX.toggle(); openMenu(); };
@@ -171,7 +173,7 @@ function openMenu() {
     el('button', 'Effacer la partie', 'pill', b).onclick = () => openPanel(c => {
       el('h2', 'Effacer la partie ?', '', c); el('p', 'Toute ta progression dans ce navigateur sera perdue.', '', c);
       el('button', 'Non, je la garde', 'pill', c).onclick = closePanel;
-      el('button', 'Oui, effacer', 'pill', c).onclick = () => { G.started = false; try { localStorage.removeItem('loutres-v1'); } catch (e) { } location.reload(); };
+      el('button', 'Oui, effacer', 'pill', c).onclick = () => { G.started = false; try { localStorage.removeItem('loutres-v1'); } catch (e) { } mondesClear(); location.reload(); };
     });
   });
 }

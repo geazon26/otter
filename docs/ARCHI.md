@@ -25,6 +25,8 @@
 
 `v2/index.html` (édition cousue main) = les mêmes fichiers, remplacés ou complétés par `v2/src/`, plus `v2/page.css`. Voir `CLAUDE.md`.
 
+`mondes/index.html` (chapitre 2) = `10` à `80` utiles de `src/`, habillage de `v2/src/`, puis `mondes/src/` : 90_moteur, 91_neige, 92_mangrove, 93_ciel, 94_ambiance, 99_boot.
+
 ## Tests
 Depuis la racine :
 
@@ -33,6 +35,7 @@ pip install -r tests/requirements.txt && playwright install chromium
 npm i --no-save three@0.160.0     # ou variable THREE_JS=/chemin/three.module.min.js
 python3 build.py
 python3 tests/parcours.py          # histoire complète
+python3 tests/mondes.py neige      # un monde entier (neige, mangrove, ciel)
 python3 tests/kotaro.py            # où il intervient ou non
 python3 tests/peche_a_deux.py 390 720
 python3 tests/glissade.py 390 720

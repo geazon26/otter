@@ -315,7 +315,7 @@ function start(save0) {
   G.started = true; $('title').classList.add('out'); setTimeout(() => $('title').classList.add('hidden'), 900);
   $('hud').classList.remove('hidden'); if (MOBILE) $('joy').classList.remove('hidden'); else { $('help').classList.remove('hidden'); setTimeout(() => $('help').classList.add('hidden'), 14000); }
   if (save0) loadSave(save0);
-  else { try { localStorage.removeItem('loutres-v1'); } catch (e) { } G.tod = .66; syncStory(); applyRewards(); refreshQuest(); }
+  else { try { localStorage.removeItem('loutres-v1'); } catch (e) { } mondesClear(); G.tod = .66; syncStory(); applyRewards(); refreshQuest(); }
   cam.yaw = player.yaw + Math.PI; camTarget.copy(player.pos); updateCamera(.016, time, true); save();
 }
 function init() {
@@ -329,6 +329,8 @@ function init() {
   const saved = readSave(), bn = $('btnNew'), bc = $('btnContinue');
   bn.disabled = false; bn.textContent = saved ? 'Nouvelle partie' : 'Plonger dans l’aventure';
   if (saved) { bc.hidden = false; bn.classList.add('alt'); bc.onclick = () => { start(saved); if (!tutoSeen()) openTuto(); }; }
+  /* chapitre 1 terminé : on peut repartir directement vers un autre monde */
+  if (saved && saved.qi >= QUESTS.length) { const w = el('button', '🧭 Les trois mondes', 'link'); w.id = 'btnMondes'; bn.after(w); w.onclick = () => openWorlds(); }
   const title = $('title'), codeBtn = $('btnCode'), codeBox = $('codeBox'), msg = $('codeMsg'), load = $('btnLoad');
   const showCode = on => { title.classList.toggle('coding', on); codeBox.classList.toggle('hidden', !on); msg.textContent = ''; load.textContent = 'Reprendre avec ce code'; };
   let replace = !saved;
@@ -338,7 +340,7 @@ function init() {
     const s = readCode($('codeIn').value);
     if (!s) { msg.textContent = 'Ce code n’est pas reconnu. Copie-le en entier.'; return; }
     if (!replace) { replace = true; load.textContent = 'Remplacer ma partie ?'; return; }
-    $('codeIn').blur(); writeSave(s); start(s); if (!tutoSeen()) openTuto();
+    $('codeIn').blur(); mondesRestore(s.mondes); delete s.mondes; writeSave(s); start(s); if (!tutoSeen()) openTuto();
   };
   let armed = !saved;
   bn.onclick = () => { if (!armed) { armed = true; bn.textContent = 'Effacer et recommencer ?'; return; } start(null); openTuto(); };

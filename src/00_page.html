@@ -39,7 +39,7 @@ textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:1
 <div id="duo" class="hidden"><div id="duoTop"><b id="duoCount"></b><span id="duoText"></span></div><div id="duoMsg"></div><button id="duoHop" type="button">Hop !</button><button id="duoQuit" class="pill" type="button">Arrêter</button></div>
 <div id="cine" class="hidden">
   <div id="cineBox"><b id="cineWho"></b><span id="cineText"></span><small>Touche pour continuer</small></div>
-  <div id="cineEnd" class="hidden"><h2>Fin</h2><p>Aty, Ui et toi avez partagé le meilleur saumon du monde.</p><button class="pill" id="cineBtn" type="button">Continuer à explorer</button></div>
+  <div id="cineEnd" class="hidden"><h2>Fin</h2><p>Aty, Ui et toi avez partagé le meilleur saumon du monde.</p><button class="pill" id="cineBtn" type="button">🧭 Et maintenant ?</button></div>
 </div>
 <div id="title">
   <h1><span>Une vie de loutre cendrée</span>La Vallée<br>des Loutres</h1>
@@ -214,13 +214,15 @@ textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:1
 #dlgChoices{display:flex;flex-wrap:wrap;gap:8px}
 #dlgChoices button{padding:10px 15px;border-radius:24px;background:rgba(255,240,210,.14);border:1px solid var(--line);font-size:14px}
 #dlgChoices button.go{background:linear-gradient(180deg,#ffdf96,#f5a94f);color:#3b230e;font-weight:600;border:0}
-#panel{position:fixed;inset:0;z-index:22;display:flex;align-items:center;justify-content:center;background:rgba(6,20,24,.55);padding:14px}
+#panel{position:fixed;inset:0;z-index:32;display:flex;align-items:center;justify-content:center;background:rgba(6,20,24,.55);padding:14px}
 #panelBox{width:min(560px,100%);max-height:86vh;overflow-y:auto;padding:18px;touch-action:pan-y}
 #panelBox h2{font-size:22px;color:var(--gold);margin-bottom:10px}
 #panelBox p{font-size:14px;line-height:1.5;margin:8px 0}
 .row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
 .row .ic{font-size:24px;width:32px;text-align:center}.row .nm{flex:1}
 .pill{padding:7px 14px;border-radius:20px;background:rgba(255,240,210,.16);border:1px solid var(--line);font-size:13px;margin:4px 4px 0 0}
+.porte{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 14px;margin:8px 0;border-radius:18px;background:rgba(255,240,210,.14);border:1px solid var(--line);color:var(--ink)}
+.porte .ic{font-size:34px;flex:none}.porte .t{display:flex;flex-direction:column;gap:2px}.porte b{font-size:17px;color:var(--gold)}.porte small{font-size:11.5px;opacity:.75;text-transform:uppercase;letter-spacing:1px}.porte em{font-style:normal;font-size:13px;line-height:1.35;opacity:.92}.porte.ici{opacity:.55}
 #bigMap{width:min(100%,62vh);margin:0 auto;aspect-ratio:1;border-radius:14px;display:block}
 </style>
 <div id="dlg" class="card hidden" role="dialog">

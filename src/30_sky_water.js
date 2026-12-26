@@ -76,7 +76,7 @@ function buildWater() {
   const info = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
   info.magFilter = info.minFilter = THREE.LinearFilter; info.needsUpdate = true;
   const u = { uInfo: { value: info }, uNorm: { value: makeNormalMap() }, uTime, uTop: skyU.uTop, uHor: skyU.uHor, uSunDir: skyU.uSunDir, uSunCol: skyU.uSunCol, uSun, fogColor: { value: scene.fog.color }, fogDensity: { value: .0032 },
-    uBack: { value: null }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uHasRefl: { value: 1 } };
+    uBack: { value: null }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uHasRefl: { value: 1 }, uMagic: { value: 1 } };
   const g = new THREE.PlaneGeometry(1800, 1800, 300, 300); g.rotateX(-Math.PI / 2);
   const m = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.DoubleSide,
@@ -86,11 +86,11 @@ function buildWater() {
       w.y += sea*(sin(w.z*.16+uTime*1.3+w.x*.05)*.24+sin(w.x*.23-uTime*.9)*.1)*smoothstep(0.,-4.,inf.r)
              + sin(w.x*.5+uTime*1.4)*sin(w.z*.43+uTime*1.1)*.022;
       vW=w.xyz; vR=uReflM*vec4(w.x,0.,w.z,1.); vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: `uniform sampler2D uInfo,uNorm,uBack,uRefl; uniform vec2 uRes; uniform float uTime,uSun,fogDensity,uHasRefl; uniform vec3 uTop,uHor,uSunDir,uSunCol,fogColor; varying vec3 vW; varying float vD; varying vec4 vR;
+    fragmentShader: `uniform sampler2D uInfo,uNorm,uBack,uRefl; uniform vec2 uRes; uniform float uTime,uSun,fogDensity,uHasRefl,uMagic; uniform vec3 uTop,uHor,uSunDir,uSunCol,fogColor; varying vec3 vW; varying float vD; varying vec4 vR;
     void main(){
       vec2 uv=(vW.xz-vec2(-360.,-360.))/vec2(720.,780.); vec4 inf=texture2D(uInfo,uv);
       vec2 scr=gl_FragCoord.xy/uRes; vec4 back0=texture2D(uBack,scr);
-      float depth=-inf.r; if(depth<-0.12 || back0.a < vD-.02) discard;
+      float depth=-inf.r; if(depth<-0.12 || depth>30. || back0.a < vD-.02) discard;
       vec2 flow=inf.gb; float sea=inf.a; vec2 p=vW.xz;
       float ph1=fract(uTime*.11), ph2=fract(uTime*.11+.5), wg=abs(1.-2.*ph1);
       vec2 f1=texture2D(uNorm,p*.06-flow*ph1*.95+vec2(uTime*.006,0.)).xy, f2=texture2D(uNorm,p*.06-flow*ph2*.95+vec2(.37,.61+uTime*.005)).xy;
@@ -131,7 +131,7 @@ function buildWater() {
         float foam=clamp(edge*.6+bands+streak,0.,1.);
         c=mix(c,vec3(.9,.95,.92)*(.3+.7*uSun),foam);
         /* rivière magique : une eau qui luit et scintille */
-        float mz=1.-smoothstep(30.,95.,distance(vW.xz*vec2(.62,1.),vec2(132.,-150.)*vec2(.62,1.)));
+        float mz=1.-smoothstep(30.,95.,distance(vW.xz*vec2(.62,1.),vec2(132.,-150.)*vec2(.62,1.)))*uMagic;
         if(mz>0.){ float w1=sin(vW.x*.19+uTime*.7+sin(vW.z*.23-uTime*.4)*2.); c+=mz*mix(vec3(.02,.16,.19),vec3(.14,.05,.22),.5+.5*w1)*(.55+.45*fn);
           vec2 cell=floor(vW.xz*2.2); float h=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453); vec2 fp=fract(vW.xz*2.2)-.5;
           c+=mz*vec3(.8,.95,1.)*step(.955,h)*smoothstep(.2,.03,length(fp))*pow(max(sin(uTime*2.2+h*90.),0.),4.)*1.3; }

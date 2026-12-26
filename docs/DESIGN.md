@@ -32,3 +32,12 @@ Cible : un jeu cosy, beau, simple à comprendre. Fil rouge : retrouver Aty et Ui
 | 13-16 | Rivière magique, retrouver Aty et Ui, Saumon d'Or, festin | histoire |
 
 Ensuite : missions quotidiennes (`DAILY`).
+
+## Chapitre 2 : les trois mondes
+Aty et Ui accompagnent. Neuf missions par monde, chacun finit par une scène.
+
+| Monde | Histoire | Ambiance | Personnages |
+|---|---|---|---|
+| Pays des Neiges | La source gelée | heure bleue, aurore, neige, bonnets | Momiji, Saru, Bō l'ours |
+| Mangrove | La marée de lumières | couchant, jungle, flamants, colliers de fleurs | Grand-mère Honu, Kiko, le nasique, M. Croque |
+| Îles du Ciel | L'étoile tombée | nuit violette, lune, montgolfières, capes | Tsuki, Nimbus, la Chouette |

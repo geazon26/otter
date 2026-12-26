@@ -2,7 +2,8 @@
 Jeu 3D navigateur, Three.js r160 (CDN jsdelivr), un seul index.html. Aucune capacité d'artefact (pas de discussion IA, ne pas la remettre ; « Discuter » = questions toutes prêtes).
 Docs : `docs/ARCHI.md` (code, tests), `docs/DESIGN.md` (histoire, missions), `docs/DECISIONS.md` (choix à ne pas défaire). Les garder courts.
 Deux éditions : `index.html` (première) et `v2/index.html` (« cousue main », style maquette en feutre et carton).
-Publication : `python3 build.py` construit les deux, puis commit de `src/`, `v2/`, `index.html` sur `main` (GitHub Pages sert la racine). Dépôt public : rien de personnel dedans.
+Chapitre 2 : `mondes/index.html`, les trois mondes (voir plus bas).
+Publication : `python3 build.py` construit tout, puis commit de `src/`, `v2/`, `mondes/`, `index.html` sur `main` (GitHub Pages sert la racine). Dépôt public : rien de personnel dedans.
 Build : `python3 build.py` assemble src/00_page.html + src/*.js (un seul module, ordre alphabétique).
 - 10_core outils, rendu, instancing · 20_world relief (rivière/étang/mer), groundAt
 - 30_sky_water cycle jour/nuit, shader d'eau, particules · 40_flora végétation, terrier
@@ -50,3 +51,10 @@ Règles : tout doit rester jouable au tactile (téléphone) ; textes en françai
 - Un générateur redéfini appelle d'abord l'original (mêmes tirages `R()`) : positions des arbres et rochers identiques.
 - `16_craft_tex` matières, `41_craft_decor` végétation / sol / herbe, `55_craft_otter` tricot et yeux boutons, `86_craft_scene` ciel, eau, nuages, fanions. CSS : `v2/page.css`.
 - Sauvegarde partagée avec la première (même clé). Tests : `PAGE=v2/index.html python3 tests/…`.
+
+## Les trois mondes (`mondes/`)
+- Choix à la fin du chapitre 1 (`src/78_portes.js`), dans l'ordre voulu. Adresse directe : `mondes/?m=neige|mangrove|ciel`.
+- Page à part : une base de `src/` + le style cousu main de `v2/src/` + `mondes/src/` (liste dans `build.py`).
+- `90_moteur.js` moteur ; `91_neige`, `92_mangrove`, `93_ciel` (relief, personnages, missions) ; `94_ambiance` identité visuelle (`sky`, `floor`, `skyFx`, `scat`, `grade`, `css`, `outfit`).
+- Sauvegarde : clé `loutres-mondes`, incluse dans le code `LOUTRE1-…`.
+- Test : `python3 tests/mondes.py neige|mangrove|ciel [shots]`.

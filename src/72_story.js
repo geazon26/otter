@@ -248,7 +248,7 @@ function endFinale() {
   $('cine').classList.add('hidden'); $('hud').classList.remove('hidden'); if (MOBILE) $('joy').classList.remove('hidden');
   player.food = 100; player.energy = 100; G.active = false; G.qi++; G.done++;
   syncStory(); applyRewards(); refreshQuest(); save();
-  toast('💛 Aty et Ui t’attendent près du terrier. La vallée reste à vous.');
+  setTimeout(() => { if (!G.cine && !UI.open) openWorlds(); }, 1400);
 }
 $('cineBox').onclick = () => { if (G.cine?.lt > .6) cineNext(); };
 $('cineBtn').onclick = endFinale;

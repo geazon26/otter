@@ -39,7 +39,7 @@ textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:1
 <div id="duo" class="hidden"><div id="duoTop"><b id="duoCount"></b><span id="duoText"></span></div><div id="duoMsg"></div><button id="duoHop" type="button">Hop !</button><button id="duoQuit" class="pill" type="button">Arrêter</button></div>
 <div id="cine" class="hidden">
   <div id="cineBox"><b id="cineWho"></b><span id="cineText"></span><small>Touche pour continuer</small></div>
-  <div id="cineEnd" class="hidden"><h2>Fin</h2><p>Aty, Ui et toi avez partagé le meilleur saumon du monde.</p><button class="pill" id="cineBtn" type="button">Continuer à explorer</button></div>
+  <div id="cineEnd" class="hidden"><h2>Fin</h2><p>Aty, Ui et toi avez partagé le meilleur saumon du monde.</p><button class="pill" id="cineBtn" type="button">🧭 Et maintenant ?</button></div>
 </div>
 <div id="title">
   <h1><span>Une vie de loutre cendrée</span>La Vallée<br>des Loutres</h1>
@@ -214,13 +214,15 @@ textarea.code{display:block;width:100%;max-width:420px;margin:8px auto;padding:1
 #dlgChoices{display:flex;flex-wrap:wrap;gap:8px}
 #dlgChoices button{padding:10px 15px;border-radius:24px;background:rgba(255,240,210,.14);border:1px solid var(--line);font-size:14px}
 #dlgChoices button.go{background:linear-gradient(180deg,#ffdf96,#f5a94f);color:#3b230e;font-weight:600;border:0}
-#panel{position:fixed;inset:0;z-index:22;display:flex;align-items:center;justify-content:center;background:rgba(6,20,24,.55);padding:14px}
+#panel{position:fixed;inset:0;z-index:32;display:flex;align-items:center;justify-content:center;background:rgba(6,20,24,.55);padding:14px}
 #panelBox{width:min(560px,100%);max-height:86vh;overflow-y:auto;padding:18px;touch-action:pan-y}
 #panelBox h2{font-size:22px;color:var(--gold);margin-bottom:10px}
 #panelBox p{font-size:14px;line-height:1.5;margin:8px 0}
 .row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
 .row .ic{font-size:24px;width:32px;text-align:center}.row .nm{flex:1}
 .pill{padding:7px 14px;border-radius:20px;background:rgba(255,240,210,.16);border:1px solid var(--line);font-size:13px;margin:4px 4px 0 0}
+.porte{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 14px;margin:8px 0;border-radius:18px;background:rgba(255,240,210,.14);border:1px solid var(--line);color:var(--ink)}
+.porte .ic{font-size:34px;flex:none}.porte .t{display:flex;flex-direction:column;gap:2px}.porte b{font-size:17px;color:var(--gold)}.porte small{font-size:11.5px;opacity:.75;text-transform:uppercase;letter-spacing:1px}.porte em{font-style:normal;font-size:13px;line-height:1.35;opacity:.92}.porte.ici{opacity:.55}
 #bigMap{width:min(100%,62vh);margin:0 auto;aspect-ratio:1;border-radius:14px;display:block}
 </style>
 <div id="dlg" class="card hidden" role="dialog">
@@ -716,7 +718,7 @@ function buildWater() {
   const info = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
   info.magFilter = info.minFilter = THREE.LinearFilter; info.needsUpdate = true;
   const u = { uInfo: { value: info }, uNorm: { value: makeNormalMap() }, uTime, uTop: skyU.uTop, uHor: skyU.uHor, uSunDir: skyU.uSunDir, uSunCol: skyU.uSunCol, uSun, fogColor: { value: scene.fog.color }, fogDensity: { value: .0032 },
-    uBack: { value: null }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uHasRefl: { value: 1 } };
+    uBack: { value: null }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uHasRefl: { value: 1 }, uMagic: { value: 1 } };
   const g = new THREE.PlaneGeometry(1800, 1800, 300, 300); g.rotateX(-Math.PI / 2);
   const m = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.DoubleSide,
@@ -726,11 +728,11 @@ function buildWater() {
       w.y += sea*(sin(w.z*.16+uTime*1.3+w.x*.05)*.24+sin(w.x*.23-uTime*.9)*.1)*smoothstep(0.,-4.,inf.r)
              + sin(w.x*.5+uTime*1.4)*sin(w.z*.43+uTime*1.1)*.022;
       vW=w.xyz; vR=uReflM*vec4(w.x,0.,w.z,1.); vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: `uniform sampler2D uInfo,uNorm,uBack,uRefl; uniform vec2 uRes; uniform float uTime,uSun,fogDensity,uHasRefl; uniform vec3 uTop,uHor,uSunDir,uSunCol,fogColor; varying vec3 vW; varying float vD; varying vec4 vR;
+    fragmentShader: `uniform sampler2D uInfo,uNorm,uBack,uRefl; uniform vec2 uRes; uniform float uTime,uSun,fogDensity,uHasRefl,uMagic; uniform vec3 uTop,uHor,uSunDir,uSunCol,fogColor; varying vec3 vW; varying float vD; varying vec4 vR;
     void main(){
       vec2 uv=(vW.xz-vec2(-360.,-360.))/vec2(720.,780.); vec4 inf=texture2D(uInfo,uv);
       vec2 scr=gl_FragCoord.xy/uRes; vec4 back0=texture2D(uBack,scr);
-      float depth=-inf.r; if(depth<-0.12 || back0.a < vD-.02) discard;
+      float depth=-inf.r; if(depth<-0.12 || depth>30. || back0.a < vD-.02) discard;
       vec2 flow=inf.gb; float sea=inf.a; vec2 p=vW.xz;
       float ph1=fract(uTime*.11), ph2=fract(uTime*.11+.5), wg=abs(1.-2.*ph1);
       vec2 f1=texture2D(uNorm,p*.06-flow*ph1*.95+vec2(uTime*.006,0.)).xy, f2=texture2D(uNorm,p*.06-flow*ph2*.95+vec2(.37,.61+uTime*.005)).xy;
@@ -771,7 +773,7 @@ function buildWater() {
         float foam=clamp(edge*.6+bands+streak,0.,1.);
         c=mix(c,vec3(.9,.95,.92)*(.3+.7*uSun),foam);
         /* rivière magique : une eau qui luit et scintille */
-        float mz=1.-smoothstep(30.,95.,distance(vW.xz*vec2(.62,1.),vec2(132.,-150.)*vec2(.62,1.)));
+        float mz=1.-smoothstep(30.,95.,distance(vW.xz*vec2(.62,1.),vec2(132.,-150.)*vec2(.62,1.)))*uMagic;
         if(mz>0.){ float w1=sin(vW.x*.19+uTime*.7+sin(vW.z*.23-uTime*.4)*2.); c+=mz*mix(vec3(.02,.16,.19),vec3(.14,.05,.22),.5+.5*w1)*(.55+.45*fn);
           vec2 cell=floor(vW.xz*2.2); float h=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453); vec2 fp=fract(vW.xz*2.2)-.5;
           c+=mz*vec3(.8,.95,1.)*step(.955,h)*smoothstep(.2,.03,length(fp))*pow(max(sin(uTime*2.2+h*90.),0.),4.)*1.3; }
@@ -2310,7 +2312,7 @@ function snapshot() {
 function writeSave(s) { try { localStorage.setItem('loutres-v1', JSON.stringify(s)); } catch (e) { } }
 function save() { if (G.started) writeSave(snapshot()); }
 /* le code de sauvegarde : la partie en texte, à garder ou à porter sur un autre appareil */
-const saveCode = () => 'LOUTRE1-' + btoa(unescape(encodeURIComponent(JSON.stringify(snapshot()))));
+const saveCode = () => 'LOUTRE1-' + btoa(unescape(encodeURIComponent(JSON.stringify({ ...snapshot(), mondes: mondesRead() }))));
 function readCode(text) {
   try {
     const m = String(text).replace(/\s+/g, '').match(/LOUTRE1-([A-Za-z0-9+/=]+)/);
@@ -2583,7 +2585,7 @@ function endFinale() {
   $('cine').classList.add('hidden'); $('hud').classList.remove('hidden'); if (MOBILE) $('joy').classList.remove('hidden');
   player.food = 100; player.energy = 100; G.active = false; G.qi++; G.done++;
   syncStory(); applyRewards(); refreshQuest(); save();
-  toast('💛 Aty et Ui t’attendent près du terrier. La vallée reste à vous.');
+  setTimeout(() => { if (!G.cine && !UI.open) openWorlds(); }, 1400);
 }
 $('cineBox').onclick = () => { if (G.cine?.lt > .6) cineNext(); };
 $('cineBtn').onclick = endFinale;
@@ -3146,6 +3148,42 @@ function endDuo(done) {
 $('duo').addEventListener('pointerdown', e => { if (e.target.id !== 'duoQuit') { e.preventDefault(); duoTap(); } });
 $('duoQuit').onclick = () => endDuo(false);
 
+/* ===== Les portes des mondes : choisir sa direction, garder la progression ===== */
+const MONDES_KEY = 'loutres-mondes';
+const PORTES = [
+  { id: 'neige', ic: '❄️', dir: 'Au nord', n: 'Le Pays des Neiges', c: 'La source gelée', x: 'La rivière magique s’est arrêtée. Là-haut, quelque chose éternue de la glace.' },
+  { id: 'mangrove', ic: '🌴', dir: 'Au sud', n: 'La Mangrove', c: 'La marée de lumières', x: 'Les lucioles se sont éteintes et la marée ne revient plus.' },
+  { id: 'ciel', ic: '☁️', dir: 'Vers le haut', n: 'Les Îles du Ciel', c: 'L’étoile tombée', x: 'Une toute petite étoile est tombée dans la rivière. Elle veut rentrer chez elle.' }
+];
+function mondesRead() { try { const m = JSON.parse(localStorage.getItem(MONDES_KEY)); return m && m.w ? m : { v: 1, w: {} }; } catch (e) { return { v: 1, w: {} }; } }
+function mondesWrite(m) { try { localStorage.setItem(MONDES_KEY, JSON.stringify(m)); } catch (e) { } }
+function mondesClear() { try { localStorage.removeItem(MONDES_KEY); } catch (e) { } }
+/* un code de sauvegarde ramène aussi la progression des mondes */
+function mondesRestore(o) { if (o && o.w && typeof o.w === 'object') mondesWrite({ v: 1, last: o.last, w: o.w }); else mondesClear(); }
+function goWorld(id) {
+  const here = location.pathname;
+  if (!here.includes('/mondes/')) try { localStorage.setItem('loutres-ed', here.includes('/v2/') ? 'v2' : 'v1'); } catch (e) { }
+  const base = here.includes('/mondes/') ? 'index.html' : here.includes('/v2/') ? '../mondes/index.html' : 'mondes/index.html';
+  fadeThen(() => { location.href = base + '?m=' + id + '&go=1'; });
+}
+/* le carrefour : trois directions, à suivre dans l'ordre qu'on veut */
+function openWorlds(here) {
+  openPanel(b => {
+    const m = mondesRead();
+    el('h2', '🧭 Où va-t-on ?', '', b);
+    el('p', 'Aty et Ui sont prêts. Choisis une direction : les autres t’attendront.', '', b);
+    for (const p of PORTES) {
+      const s = m.w[p.id], btn = el('button', '', 'porte' + (p.id === here ? ' ici' : ''), b);
+      el('span', p.ic, 'ic', btn);
+      const t = el('span', '', 't', btn);
+      el('small', p.dir + (s?.fin ? ' · ✅ terminé' : s?.qi ? ' · en cours' : '') + (p.id === here ? ' · tu y es' : ''), '', t);
+      el('b', p.n, '', t); el('em', '« ' + p.c + ' » — ' + p.x, '', t);
+      btn.onclick = () => { if (p.id === here) closePanel(); else { closePanel(); goWorld(p.id); } };
+    }
+    el('button', here ? 'Rester ici' : 'Rester dans la vallée', 'pill', b).onclick = closePanel;
+  });
+}
+
 /* ===== Sons (entièrement synthétisés) ===== */
 const SFX = (() => {
   let ac, master, riverG, seaG, underF, muted = false, nextNote = 0, nextBird = 0, step = 0;
@@ -3190,6 +3228,7 @@ const SFX = (() => {
     paddle() { burst(.18, 900, .07); },
     step() { burst(.07, 320, .09); },
     chirp() { for (let i = 0; i < 3; i++) tone(3100 + Math.random() * 500, .09, { vol: .06, at: i * .085, slide: 700 }); },
+    note(f) { tone(f, .5, { type: 'triangle', vol: .13 }); tone(f * 2, .35, { vol: .05, at: .02 }); },
     bubble() { tone(300 + Math.random() * 300, .09, { vol: .05, slide: 500 }); },
     catch() { tone(523, .12, { vol: .14, type: 'triangle' }); tone(784, .2, { vol: .14, type: 'triangle', at: .09 }); },
     coin(i) { tone(PENTA[i % 8] * 2, .3, { vol: .12 }); tone(PENTA[i % 8] * 3, .2, { vol: .05, at: .05 }); },
@@ -3306,6 +3345,7 @@ function openMenu() {
     el('p', 'Jour ' + G.day + ' · ' + G.done + ' missions réussies · rang : ' + rankName(), '', b);
     el('button', 'Reprendre', 'pill', b).onclick = closePanel;
     el('button', '📜 Journal', 'pill', b).onclick = openJournal;
+    if (G.qi >= QUESTS.length) el('button', '🧭 Les trois mondes', 'pill', b).onclick = () => openWorlds();
     el('button', '💾 Ma sauvegarde', 'pill', b).onclick = openSave;
     el('button', '❓ Revoir le guide', 'pill', b).onclick = openTuto;
     el('button', SFX.muted ? '🔇 Son coupé' : '🔊 Son activé', 'pill', b).onclick = () => { SFX.toggle(); openMenu(); };
@@ -3319,7 +3359,7 @@ function openMenu() {
     el('button', 'Effacer la partie', 'pill', b).onclick = () => openPanel(c => {
       el('h2', 'Effacer la partie ?', '', c); el('p', 'Toute ta progression dans ce navigateur sera perdue.', '', c);
       el('button', 'Non, je la garde', 'pill', c).onclick = closePanel;
-      el('button', 'Oui, effacer', 'pill', c).onclick = () => { G.started = false; try { localStorage.removeItem('loutres-v1'); } catch (e) { } location.reload(); };
+      el('button', 'Oui, effacer', 'pill', c).onclick = () => { G.started = false; try { localStorage.removeItem('loutres-v1'); } catch (e) { } mondesClear(); location.reload(); };
     });
   });
 }
@@ -3844,7 +3884,7 @@ function start(save0) {
   G.started = true; $('title').classList.add('out'); setTimeout(() => $('title').classList.add('hidden'), 900);
   $('hud').classList.remove('hidden'); if (MOBILE) $('joy').classList.remove('hidden'); else { $('help').classList.remove('hidden'); setTimeout(() => $('help').classList.add('hidden'), 14000); }
   if (save0) loadSave(save0);
-  else { try { localStorage.removeItem('loutres-v1'); } catch (e) { } G.tod = .66; syncStory(); applyRewards(); refreshQuest(); }
+  else { try { localStorage.removeItem('loutres-v1'); } catch (e) { } mondesClear(); G.tod = .66; syncStory(); applyRewards(); refreshQuest(); }
   cam.yaw = player.yaw + Math.PI; camTarget.copy(player.pos); updateCamera(.016, time, true); save();
 }
 function init() {
@@ -3858,6 +3898,8 @@ function init() {
   const saved = readSave(), bn = $('btnNew'), bc = $('btnContinue');
   bn.disabled = false; bn.textContent = saved ? 'Nouvelle partie' : 'Plonger dans l’aventure';
   if (saved) { bc.hidden = false; bn.classList.add('alt'); bc.onclick = () => { start(saved); if (!tutoSeen()) openTuto(); }; }
+  /* chapitre 1 terminé : on peut repartir directement vers un autre monde */
+  if (saved && saved.qi >= QUESTS.length) { const w = el('button', '🧭 Les trois mondes', 'link'); w.id = 'btnMondes'; bn.after(w); w.onclick = () => openWorlds(); }
   const title = $('title'), codeBtn = $('btnCode'), codeBox = $('codeBox'), msg = $('codeMsg'), load = $('btnLoad');
   const showCode = on => { title.classList.toggle('coding', on); codeBox.classList.toggle('hidden', !on); msg.textContent = ''; load.textContent = 'Reprendre avec ce code'; };
   let replace = !saved;
@@ -3867,7 +3909,7 @@ function init() {
     const s = readCode($('codeIn').value);
     if (!s) { msg.textContent = 'Ce code n’est pas reconnu. Copie-le en entier.'; return; }
     if (!replace) { replace = true; load.textContent = 'Remplacer ma partie ?'; return; }
-    $('codeIn').blur(); writeSave(s); start(s); if (!tutoSeen()) openTuto();
+    $('codeIn').blur(); mondesRestore(s.mondes); delete s.mondes; writeSave(s); start(s); if (!tutoSeen()) openTuto();
   };
   let armed = !saved;
   bn.onclick = () => { if (!armed) { armed = true; bn.textContent = 'Effacer et recommencer ?'; return; } start(null); openTuto(); };

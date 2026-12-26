@@ -30,7 +30,7 @@ const Post = (() => {
   const blurM = pass(`uniform sampler2D tC; uniform vec2 dir;
     void main(){ vec3 c=texture2D(tC,vU).rgb*.227; c+=(texture2D(tC,vU+dir*1.385).rgb+texture2D(tC,vU-dir*1.385).rgb)*.316; c+=(texture2D(tC,vU+dir*3.231).rgb+texture2D(tC,vU-dir*3.231).rgb)*.07; gl_FragColor=vec4(c,1.); }`,
     { tC: { value: null }, dir: { value: new THREE.Vector2() } });
-  const finalM = pass(LIN + `uniform sampler2D tC,tB1,tB2,tAO,tF; uniform float uTime,uUnder,uNight,uWarm,uFocus,uDof,uAO; uniform vec2 uSunS; uniform float uRays;
+  const finalM = pass(LIN + `uniform sampler2D tC,tB1,tB2,tAO,tF; uniform float uTime,uUnder,uNight,uWarm,uFocus,uDof,uAO; uniform vec2 uSunS; uniform float uRays,uSat; uniform vec3 uTint,uLift;
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
     float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
     void main(){
@@ -48,13 +48,14 @@ const Post = (() => {
       c=aces(c*1.18);
       float l=dot(c,vec3(.2126,.7152,.0722));
       c+=mix(vec3(-.004,.004,.022),vec3(.034,.012,-.03),smoothstep(.1,.75,l))*uWarm;
-      c=max(mix(vec3(l),c,1.16),0.);
+      c=max(mix(vec3(l),c,uSat),0.);
+      c=c*uTint+uLift*(1.-c);
       c=pow(clamp(c,0.,1.),vec3(1./2.2)); c=mix(c, c*c*(3.-2.*c), .2);
       vec2 v=vU-.5; c*=1.-dot(v,v)*.5;
       c+=(h21(floor(gl_FragCoord.xy*.5))-.5)*.022;
       gl_FragColor=vec4(c,1.); }`,
     { tC: { value: main.texture }, tD: { value: main.depthTexture }, near: uNear, far: uFar, tB1: { value: bA.texture }, tB2: { value: bD.texture }, tAO: { value: aoA.texture }, tF: { value: dA.texture },
-      uTime, uUnder: { value: 0 }, uNight: { value: 0 }, uWarm: { value: 1 }, uFocus: { value: 10 }, uDof: { value: 1 }, uAO: { value: 1 }, uSunS: { value: new THREE.Vector2() }, uRays: { value: 0 } });
+      uTime, uUnder: { value: 0 }, uNight: { value: 0 }, uWarm: { value: 1 }, uFocus: { value: 10 }, uDof: { value: 1 }, uAO: { value: 1 }, uSunS: { value: new THREE.Vector2() }, uRays: { value: 0 }, uSat: { value: 1.16 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uLift: { value: new THREE.Vector3() } });
 
   const reflCam = new THREE.PerspectiveCamera(); const dir = new THREE.Vector3(), up = new THREE.Vector3(), tgt = new THREE.Vector3(), foc = new THREE.Vector3();
   const bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
@@ -86,6 +87,7 @@ const Post = (() => {
     draw(finalM, null);
   }
   return {
+    grade(g) { const u = finalM.uniforms; u.uTint.value.set(...g.tint); u.uLift.value.set(...g.lift); u.uSat.value = g.sat; },
     get quality() { return quality; }, set quality(q) { quality = q; W = 0; },
     resize,
     render(waterU, under) {
