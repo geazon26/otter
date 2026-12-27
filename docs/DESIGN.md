@@ -34,7 +34,7 @@ Cible : un jeu cosy, beau, simple à comprendre. Fil rouge : retrouver Aty et Ui
 Ensuite : missions quotidiennes (`DAILY`).
 
 ## Chapitre 2 : les trois mondes
-Aty et Ui accompagnent. Sept missions-jeux par monde, puis une scène de fin. Chaque monde a son gameplay :
+Aty et Ui accompagnent. Six missions-jeux par monde, puis une scène de fin. Chaque monde a son gameplay :
 - Neige : luge sur le ventre (flocons, course, castors, avalanche) et boules de neige.
 - Mangrove : jet d'eau (carapace, duel, mangues, crabes, dents du crocodile, lanternes).
 - Ciel : vol libre avec capes (anneaux, moutons, poste, course, étoiles, constellation).

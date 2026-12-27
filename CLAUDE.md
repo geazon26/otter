@@ -56,7 +56,7 @@ Règles : tout doit rester jouable au tactile (téléphone) ; textes en françai
 - Choix à la fin du chapitre 1 (`src/78_portes.js`), dans l'ordre voulu. Adresse directe : `mondes/?m=neige|mangrove|ciel`.
 - Page à part : une base de `src/` + le style cousu main de `v2/src/` + `mondes/src/` (liste dans `build.py`).
 - `90_moteur.js` moteur ; `91_neige`, `92_mangrove`, `93_ciel` (relief, personnages, missions) ; `94_ambiance` identité visuelle (`sky`, `floor`, `skyFx`, `scat`, `grade`, `css`, `outfit`).
-- Un gameplay par monde, dans `95_jeux.js` (`JEUX.piste` glisse et `JEUX.arene` neige, `JEUX.jet` mangrove, `JEUX.vol` ciel) : 7 missions `jeu` par monde, ni pêche ni cueillette, pas de faim. Une mission : `game` + `mode` dans le fichier du monde.
+- Un gameplay par monde, dans `95_jeux.js` (`JEUX.piste` glisse et `JEUX.arene` neige, `JEUX.jet` mangrove, `JEUX.vol` ciel) : 6 missions `jeu` puis la finale par monde, ni pêche ni cueillette, pas de faim. Une mission : `game` + `mode` dans le fichier du monde.
 - `96_cousines.js` : 12 autres espèces de loutres (3 faits + 1 devinette), Carnet 📖 n/13. Faits vérifiés (UICN) : ne pas en inventer.
 - Sauvegarde : clé `loutres-mondes` (avec `carnet`), incluse dans le code `LOUTRE1-…`.
 - Test : `python3 tests/mondes.py neige|mangrove|ciel [shots]` (pilote automatique des jeux : `tests/pilote.js`).
