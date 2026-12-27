@@ -19,7 +19,7 @@ const comps = [], NPCS = {};
 let waterU, camBlockers = BLOCKERS;
 
 /* ---------- missions ---------- */
-const FREE = { free: true, t: 'Le monde est à toi', how: 'Balade-toi, pêche, et reviens quand tu veux. Le menu ☰ mène aux autres mondes.' };
+const FREE = { free: true, t: 'Le monde est à toi', how: 'Rencontre les cousines loutres et rejoue auprès de tes amis. Menu ☰ : les autres mondes.' };
 const curQuest = () => W.quests[G.qi] || FREE;
 const turnInNpc = () => { const q = curQuest(); return q.to || q.g; };
 const needText = need => Object.entries(need).map(([k, n]) => `${ITEMS[k].ic} ${ITEMS[k].n} ${Math.min(n, G.bag[k] || 0)}/${n}`).join(' · ');
@@ -40,7 +40,7 @@ function setupQuest(q) {
   if (q.type === 'simon') setupSimon(q);
   if (q.type === 'slide') setupPiles(q);
   if (q.type === 'herd') setupHerd(q);
-  if (q.tod !== undefined) G.todGoal = q.tod;
+  if (q.tod !== undefined && q.type !== 'jeu') G.todGoal = q.tod;
 }
 function completeQuest() {
   const q = curQuest();
@@ -89,16 +89,21 @@ openDialog = n => {
   npcHome(n);
 };
 function npcHome(n, text) {
+  if (n.cousine) return cousineTalk(n);
   const q = curQuest();
   if (G.active && q.type === 'talk' && n.id === q.to) { lines(q.done, [['✨ Merci !', () => { completeQuest(); closeDialog(); }, 1]]); return; }
   if (questReady() && n.id === turnInNpc()) { say(q.ready || 'Alors, tu as réussi ? Fais voir…', [['🎁 Voilà !', () => lines(q.done, [['✨ Merci !', () => { completeQuest(); closeDialog(); }, 1]]), 1]]); return; }
-  if (!G.active && n.id === q.g) { lines(q.intro, [['J’accepte !', () => { acceptQuest(); closeDialog(); }, 1], ['Plus tard', closeDialog]]); return; }
+  const play = q.type === 'jeu';
+  if (!G.active && n.id === q.g) { lines(q.intro, [[play ? 'C’est parti !' : 'J’accepte !', () => { acceptQuest(); closeDialog(); if (play) startJeu(q); }, 1], ['Plus tard', closeDialog]]); return; }
   let t = text || pick(n.hello);
   if (G.active && n.id === q.g && !q.free) t = 'Et notre mission ? ' + q.how;
   const choices = [];
+  if (G.active && play && n.id === q.g) choices.push(['▶️ Jouer', () => { closeDialog(); startJeu(q); }, 1]);
   if (G.active && q.type === 'race' && n.id === q.g) choices.push(['↻ Recommencer la course', () => { setupRace(q); closeDialog(); }, 1]);
   if (G.active && q.type === 'simon' && n.id === q.g) choices.push(['↻ Réécouter', () => { closeDialog(); replaySimon(); }, 1]);
   if (n.stories?.length) choices.push(['Raconte-moi', () => say(pick(n.stories), [['Retour', () => npcHome(n)]])]);
+  const old = W.quests.filter((x, i) => i < G.qi && x.type === 'jeu' && x.g === n.id);
+  if (old.length) choices.push(['🎮 Rejouer un jeu', () => say('Lequel te tente ?', [...old.map(x => [x.t, () => { closeDialog(); startJeu(x, true); }]), ['Retour', () => npcHome(n)]])]);
   choices.push(['À bientôt', closeDialog]);
   say(t, choices);
 }
@@ -120,7 +125,7 @@ const floorY = (x, z) => { const g = groundAt(x, z); return g < -.6 ? -.07 : g; 
 function setMark(n, ch) {
   if (n.markCh === ch) { n.mark.visible = !!ch; return; } n.markCh = ch; n.mark.visible = !!ch; if (!ch) return;
   const g = n.markCanvas.getContext('2d'); g.clearRect(0, 0, 128, 128);
-  g.fillStyle = ch === '?' ? '#9be27e' : '#ffd153'; g.strokeStyle = '#4a2f10'; g.lineWidth = 8; g.beginPath(); g.arc(64, 64, 52, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = ch === '?' ? '#9be27e' : ch === '✦' ? '#8fe3ff' : '#ffd153'; g.strokeStyle = '#4a2f10'; g.lineWidth = 8; g.beginPath(); g.arc(64, 64, 52, 0, TAU); g.fill(); g.stroke();
   g.fillStyle = '#3b230e'; g.font = '700 80px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 70); n.mark.material.map.needsUpdate = true;
 }
 function updateCast(dt, time) {
@@ -133,11 +138,13 @@ function updateCast(dt, time) {
     n.o.group.rotation.y = n.yaw;
     if (!n.keepY && n.y === undefined) n.pos.y = floorY(n.pos.x, n.pos.z);
     const swim = !n.make && heightAt(n.pos.x, n.pos.z) < -.6;
-    n.o.pose(dt, { turn: angDiff(yaw0, n.yaw) / Math.max(dt, .001), speed: 0, swim, surface: swim, upright: !swim && (talking || d < 9), talking: talking && UI.typing });
+    n.o.pose(dt, n.state ? { ...n.state, talking: talking && UI.typing } : { turn: angDiff(yaw0, n.yaw) / Math.max(dt, .001), speed: 0, swim, surface: swim, upright: !swim && (talking || d < 9), talking: talking && UI.typing });
     let mark = '';
     if (!G.active && n.id === q.g) mark = '!';
     else if (G.active && n.id === turnInNpc() && (questReady() || q.type === 'talk')) mark = '?';
-    setMark(n, talking ? '' : mark);
+    if (G.active && q.type === 'jeu' && n.id === q.g) mark = '!';
+    if (n.cousine && !carnet()[n.cousine]) mark = '✦';
+    setMark(n, talking || G.cine ? '' : mark);
     n.mark.position.set(n.pos.x, n.pos.y + (n.top ?? 2.7 * n.o.group.scale.y) + .5 + Math.sin(time * 3) * .15, n.pos.z);
   }
   for (const m of movers) m(dt, time);
@@ -434,7 +441,7 @@ function startCine(q) {
   F.start?.(c); SFX.quest(); cineNext(); updateCamera(.016, 0, true);
 }
 function cineNext() {
-  const c = G.cine; if (!c) return; if (c.type === 'hop') return hopPress();
+  const c = G.cine; if (!c) return; if (c.type === 'hop') return hopPress(); if (c.type === 'jeu') return jeuAction();
   c.i++; c.lt = 0;
   if (c.i >= c.F.lines.length) {
     $('cineBox').classList.add('hidden'); const e = $('cineEnd'); e.classList.remove('hidden');
@@ -445,7 +452,7 @@ function cineNext() {
   c.F.onLine?.(c.i, c);
 }
 function updateCine(dt, time) {
-  const c = G.cine; if (c.type === 'hop') { updateHop(dt); for (const n of comps) n.o.pose(dt, { upright: true }); player.otter.pose(dt, { upright: true }); return; }
+  const c = G.cine; if (c.type === 'jeu') return updateJeu(dt, time); if (c.type === 'hop') { updateHop(dt); for (const n of comps) n.o.pose(dt, { upright: true }); player.otter.pose(dt, { upright: true }); return; }
   c.t += dt; c.lt += dt;
   for (const who of [player, ...comps]) (who === player ? player.otter : who.o).pose(dt, { upright: true, talking: false });
   c.F.update?.(dt, c);
@@ -641,6 +648,7 @@ function updateCamera(dt, time, snap) {
     camera.position.set(T.x + Math.sin(a) * T.d, T.h + Math.sin(time * .11), T.z + Math.cos(a) * T.d); camera.lookAt(T.x, T.y, T.z); return;
   }
   if (G.cine && G.cine.type === 'cine') { cineCamera(dt, snap); return; }
+  if (G.cine && G.cine.type === 'jeu') { jeuCamera(dt, snap); return; }
   cam.idle += dt;
   const wet = player.mode === 'under' || player.mode === 'surface';
   if (cam.idle > 1.2 && player.speed > 2 && !UI.open) { const d = angDiff(cam.yaw, player.yaw + Math.PI); cam.yaw += d * Math.min(1, dt * (wet ? 2 : 1.1)) * clamp((Math.cos(d) + .9), 0, 1); }
@@ -678,6 +686,7 @@ function questTarget() {
   if (!G.active) return NPCS[q.g]?.pos;
   if (questReady()) return NPCS[turnInNpc()]?.pos;
   if (q.type === 'talk') return NPCS[q.to].pos;
+  if (q.type === 'jeu') return NPCS[q.g].pos;
   if (q.type === 'race') return rings[G.race?.i]?.position;
   if (q.type === 'simon') return { x: q.stones.at[0], y: 0, z: q.stones.at[1] };
   const near = list => { let best = null, bd = 1e9; for (const t of list) { const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z); if (d < bd) { bd = d; best = t; } } return best; };
@@ -741,6 +750,7 @@ openMenu = () => openPanel(b => {
   el('p', MOBILE ? 'Joystick à gauche (pousse à fond pour sprinter). Glisse à droite pour tourner la caméra. Maintiens Sauter en l’air pour planer.' : 'ZQSD bouger · Maj sprint · Espace sauter (maintenir : planer) · C plonger · E agir · G glisser', '', b);
   el('button', 'Reprendre', 'pill', b).onclick = closePanel;
   el('button', '📜 Journal', 'pill', b).onclick = openJournal;
+    el('button', `📖 Carnet des loutres (${carnetCount()}/${CARNET_N})`, 'pill', b).onclick = openCarnet;
   el('button', '🧭 Changer de monde', 'pill', b).onclick = () => openWorlds(W.id);
   el('button', '🏞️ Retour à la vallée', 'pill', b).onclick = backHome;
   el('button', '💾 Ma sauvegarde', 'pill', b).onclick = openSave;
@@ -779,13 +789,15 @@ openSave = () => {
 /* ---------- sauvegarde ---------- */
 function save() {
   if (!G.started || !W) return;
-  const m = mondesRead(), p = player.safe && W.voidY !== undefined ? player.safe : player.pos;
-  m.w[W.id] = { qi: G.qi, active: G.active, prog: G.prog, bag: G.bag, best: G.best, fin: G.fin, x: +p.x.toFixed(1), z: +p.z.toFixed(1) };
+  const m = mondesRead(), p = G.cine?.type === 'jeu' ? G.cine.home.pos : player.safe && W.voidY !== undefined ? player.safe : player.pos;
+  m.w[W.id] = { v: 2, qi: G.qi, active: G.active, prog: G.prog, bag: G.bag, best: G.best, fin: G.fin, x: +p.x.toFixed(1), z: +p.z.toFixed(1) };
   m.last = W.id; mondesWrite(m);
 }
 function loadWorld() {
   const s = mondesRead().w[W.id]; if (!s) return false;
-  G.qi = clamp(s.qi | 0, 0, W.quests.length); G.active = !!s.active; G.prog = +s.prog || 0; G.bag = { ...s.bag }; G.best = { ...s.best }; G.fin = !!s.fin;
+  G.fin = !!s.fin;
+  if (s.v === 2) { G.qi = clamp(s.qi | 0, 0, W.quests.length); G.active = !!s.active; G.prog = +s.prog || 0; } else if (G.fin) G.qi = W.quests.length;
+  G.bag = {}; G.best = { ...s.best };
   if (Number.isFinite(s.x) && groundAt(s.x, s.z) > -.6) player.pos.set(s.x, groundAt(s.x, s.z), s.z);
   return true;
 }
@@ -823,6 +835,7 @@ function frame(dt) {
   if (player.otter) player.otter.setFur(furAt(camera.position.distanceTo(player.pos)));
   for (const n of Object.values(NPCS)) n.o.setFur?.(furAt(camera.position.distanceTo(n.pos)));
   for (const c of comps) c.o.setFur(furAt(camera.position.distanceTo(c.pos)));
+  player.food = 100;
   if (G.started) updateHud(dt);
   Post.render(waterU, under);
 }
@@ -890,6 +903,7 @@ function dressWorld() {
 }
 
 /* ---------- démarrage ---------- */
+document.head.appendChild(document.createElement('style')).textContent = '#bBag,#bagSum,.bar:has(#bFood){display:none!important}';
 function start(fresh) {
   if (G.started) return; SFX.start(); SFX.squeak(1.2);
   G.started = true; $('title').classList.add('out'); setTimeout(() => $('title').classList.add('hidden'), 900);
@@ -921,6 +935,7 @@ function init() {
   dressWorld();
   player.otter = new Otter({ fur: 0x7f6d5c, scale: 1.14 }); if (!W.outfit) player.otter.addCrown(0xff8fb3); scene.add(player.otter.group);
   const resumed = loadWorld();
+  addCousines(); carnetButton();
   player.otter.group.position.copy(player.pos); player.otter.group.rotation.y = player.yaw; player.otter.pose(.016, {});
   buildCompanions(); buildMap();
   if (W.outfit) { W.outfit(player.otter, 'moi'); for (const n of comps) W.outfit(n.o, n.id); }
@@ -935,6 +950,6 @@ function init() {
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clear(); save(); SFX.pause(true); } else { last = performance.now(); SFX.pause(false); } });
   addEventListener('pointerdown', () => { if (G.started) SFX.start(); });
-  window.__game = { W, G, player, NPCS, items, pads, comps, prey, stones, rings, piles, flock, frame, start, openDialog: n => openDialog(n), context, doAction, collect, take, completeQuest, acceptQuest, questDone, curQuest, questTarget, input, cam, UI, hopPress, cineNext, endCine, startCine, startSlide, touchStone, replaySimon, sendComp, startFly, closeDialog, closePanel, openMap, openMenu, renderer, camera, get simon() { return simon; }, get hop() { return hop; }, resetComp, groundAt: (x, z) => groundAt(x, z), heightAt };
+  window.__game = { W, G, player, NPCS, items, pads, comps, prey, stones, rings, piles, flock, frame, start, openDialog: n => openDialog(n), context, doAction, collect, take, completeQuest, acceptQuest, questDone, curQuest, questTarget, input, cam, UI, hopPress, cineNext, endCine, startCine, startJeu, quitJeu, get jeu() { return JEU; }, COUSINES, openCarnet, camera, startSlide, touchStone, replaySimon, sendComp, startFly, closeDialog, closePanel, openMap, openMenu, renderer, camera, get simon() { return simon; }, get hop() { return hop; }, resetComp, groundAt: (x, z) => groundAt(x, z), heightAt };
   requestAnimationFrame(t2 => { last = t2; loop(t2); });
 }

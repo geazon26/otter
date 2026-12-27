@@ -87,6 +87,7 @@
   const firefly = () => { const g = new THREE.Group(); g.add(new THREE.Mesh(merge([sph(.17, 0xf6ff7a, 0, 0, 0), sph(.1, 0x5a4a2a, 0, .1, .14), sph(.14, 0xe8fbff, -.17, .12, -.02, 1.2, .18, .7), sph(.14, 0xe8fbff, .17, .12, -.02, 1.2, .18, .7)]), glowM)); return g; };
 
   WORLDS.mangrove = {
+    turtle, skipper, croc: makeCroc,
     icon: '🌴', name: 'La Mangrove', short: 'Mangrove', chapter: 'La marée de lumières',
     blurb: 'Les lucioles se sont éteintes et la marée ne revient plus. Avec Aty et Ui, descends la rivière jusqu’au pays où les arbres marchent dans l’eau.',
     center: { x: 0, z: -20 }, bounds: 108, start: { x: 0, z: 54, yaw: Math.PI }, tod: .42, dirt: 0x8d6b4b, spray: 0xd8f6ee, fog: .0055, waterSound: .25,
@@ -130,15 +131,12 @@
       for (const [x, z] of [[-4, 36], [5, 45], [-2, 25], [41, 14], [-42, -40]]) { put([cyl(.09, .12, 2.1, 0x7a543c, 0, 1.05, 0, 8)], x, z, { solid: .2 }); const l = new THREE.Mesh(merge([sph(.3, 0xffd479, 0, 0, 0, 1, 1.2, 1), cyl(.16, .16, .08, 0x3a2416, 0, .35, 0)]), glowM); l.position.set(x, heightAt(x, z) + 2.35, z); scene.add(l); }
       bunting(-10, 46, 11, 47, 3);
       for (const [x, z] of [[40, -2], [52, 8], [50, -8], [36, 6]]) mangoTree(x, z);
-      for (let i = 0; i < 5; i++) addFish('archer', LAGOON.x + Math.sin(i * 1.3) * 8, LAGOON.z + Math.cos(i * 1.3) * 8, 7);
-      for (let i = 0; i < 4; i++) addFish('archer', -20 + i * 13, 16 - i * 7, 6);
-      for (const [x, z] of [[-6, 46], [8, 30], [-44, 8], [-54, 14], [50, 0], [-36, -42], [34, -48]]) addCritter('crabe', x, z);
       croc = makeCroc(); croc.group.position.set(0, Math.max(heightAt(0, -57), .2), -57); scene.add(croc.group); addCollider(0, -58, 2); addCollider(0, -55, 1.4); addCollider(0, -60.6, 1.5);
       tooth = badTooth(); tooth.position.set(.34, -.14, 1.9); croc.group.userData.jaw.add(tooth);
       movers.push((dt, t) => {
         croc.pose(dt); shake = Math.max(0, shake - dt); croc.body.rotation.z = shake > 0 ? Math.sin(shake * 30) * .08 : 0;
         croc.group.userData.jaw.rotation.x = -.34 - (shake > 0 ? .2 : Math.max(0, Math.sin(t * .7)) * .07);
-        tooth.visible = !(G.qi > 7); tooth.scale.setScalar(1 + Math.sin(t * 5) * .12);
+        tooth.visible = !(G.qi > 4); tooth.scale.setScalar(1 + Math.sin(t * 5) * .12);
       });
       addNpc('honu', { name: 'Grand-mère Honu', role: 'La tortue qui se souvient de tout', make: turtle, x: 6, z: 33, top: 2.1, pitch: .65,
         svg: faceSvg('#cfeadf', '<ellipse cx="30" cy="36" rx="20" ry="19" fill="#9cc078"/><circle cx="23" cy="29" r="7" fill="none" stroke="#6a432c" stroke-width="2"/><circle cx="37" cy="29" r="7" fill="none" stroke="#6a432c" stroke-width="2"/><path d="M30 29h0" stroke="#6a432c"/><path d="M23 44q7 6 14 0" stroke="#4a5a32" stroke-width="2" fill="none"/><circle cx="44" cy="15" r="6" fill="#ff9ab8"/><circle cx="44" cy="15" r="2.4" fill="#ffd24a"/>'),
@@ -166,34 +164,24 @@
     },
     onCollect(k) { if (k === 'perle') toast('🦪 Elle luit doucement…'); },
     quests: [
-      { g: 'honu', t: 'Le goûter de Grand-mère', need: { crabe: 4 }, hint: 'Les crabes trottent sur les îlots de boue.',
-        intro: ['Quatre crabes des vases. Pas des pinçus de la mer, hein : des vrais, bien boueux.', 'Ils courent de travers. Visez à côté, ça marche une fois sur deux.'], done: ['Croc, croc. Voilà qui réveille la mémoire.', 'Allez donc voir Kiko, sur les vasières à l’ouest. Il sait tout ce qui se passe au ras du sol.'] },
-      { g: 'kiko', t: 'La course de boue', type: 'race', rings: RACE, rival: { name: 'Kiko', make: skipper, speed: 8.3, hop: true }, how: 'Glisse sur la boue et bats Kiko !',
-        intro: ['Des infos ? Chez moi, ça se gagne à la course.', 'Tour des vasières, puis la digue jusqu’au village. Sur le ventre, c’est permis !'], done: ['Splotch ! Bien joué.', 'La nuit où tout s’est éteint, j’ai vu le Professeur Nasique noter quelque chose. Allez lui demander.'] },
-      { g: 'nasique', t: 'Les mangues du professeur', need: { mangue: 3 }, hint: 'Elles sont tout en haut : appelle Ui.',
-        setup() { clearItems('mangue'); [[40, -2], [52, 8], [50, -8]].slice(G.bag.mangue || 0).forEach(([x, z]) => addItem('mangue', x, z + 1.7, { by: 'ui', y: heightAt(x, z) + 3.3 })); },
-        intro: ['Mon rapport ? Il est dans ma tête, et ma tête ne fonctionne qu’à la mangue.', 'Trois, bien mûres. Je grimperais bien, mais… le nez gêne.'], done: ['Excellent ! Conclusion : sans coquillages chanteurs, les lucioles perdent le rythme.', 'Honu sait où ils dorment.'] },
-      { g: 'honu', t: 'Les coquillages qui chantent', need: { coquillage: 3 }, hint: 'Cachés sous la boue : Aty a le meilleur flair.',
-        setup() { clearItems('coquillage'); [[-9, 33], [44, 13], [-42, -50]].slice(G.bag.coquillage || 0).forEach(([x, z]) => addItem('coquillage', x, z, { by: 'aty' })); },
-        intro: ['Les coquillages chanteurs ! Je les avais oubliés… ça m’arrive tous les cinquante ans.', 'Il y en a un près d’ici, un chez les manguiers, un près des gongs.'], done: ['Écoutez-les fredonner. Portez la chanson au Professeur.'] },
-      { g: 'nasique', t: 'Les lanternes vivantes', need: { luciole: 8 }, hint: 'Saute pour attraper les plus hautes. Elles volettent près du bois aux lucioles.', tod: .82,
-        setup() { clearItems('luciole'); [[36, -48], [42, -54], [33, -57], [44, -46], [29, -50], [40, -61], [20, -54], [46, -38], [39, -28], [10, -55]].slice(G.bag.luciole || 0).forEach(([x, z], i) => addItem('luciole', x, z, { fly: true, auto: true, r: 2.1, y: Math.max(heightAt(x, z), 0) + .9 + (i % 3) * .25 })); },
-        intro: ['La nuit tombe. Avec la chanson, les lucioles égarées vont se montrer.', 'Attrapez-en huit dans le bois, au nord-est. Tout doux : on ne les écrase pas.'], done: ['Huit ! Elles clignotent… en morse ? Elles disent « gong ».', 'Kiko garde les gongs de roseaux. Enfin, il dort dessus.'] },
-      { g: 'kiko', t: 'Les gongs de roseaux', type: 'simon', rounds: [3, 4, 5], how: 'Écoute les gongs puis touche-les dans le même ordre', tod: .72,
-        stones: { at: [-38, -46], r: 5, n: 5, colors: [0xffd24a, 0xff8a70, 0x7fd6e8, 0x9be27e, 0xc9a2ff], notes: [262, 294, 330, 392, 440], make: gong },
-        intro: ['Les gongs de l’îlot, au nord-ouest, appellent la marée. Faut juste jouer le bon air.', 'Ils le connaissent. Toi, écoute bien.'], done: ['DONG ! Ça, c’est de la musique de boue ! Grand-mère Honu a sûrement senti trembler sa carapace.'] },
-      { g: 'honu', t: 'Les perles de lune', need: { perle: 3, archer: 2 }, hint: 'Plonge dans le lagon, tout au nord. Le croco ne mord pas.', tod: .5,
-        setup() { clearItems('perle'); [[-6, -88], [7, -93], [0, -99]].slice(G.bag.perle || 0).forEach(([x, z]) => addItem('perle', x, z, { float: true, auto: true, r: 2.2, y: -4.2 })); },
-        intro: ['J’ai senti les gongs. La mer écoute, mais il lui faut un chemin.', 'Trois perles de lune au fond du lagon, et deux poissons-archers pour notre dîner. Au nord, passé Monsieur Croque.'], done: ['Elles brillent comme autrefois. Mais le chenal est bouché par ce douillet de Croque…', 'Il a une dent qui lui fait mal. Allez l’aider, il n’osera jamais demander.'] },
-      { g: 'croque', t: 'La dent de Monsieur Croque', type: 'hop', at: { x: 0, z: -50.5, r: 3.6 }, label: '🦷 Tirer la dent', how: 'Devant sa gueule, tire quand le bouton devient vert',
-        hop: { text: 'Accroche-toi à la dent ! Tire quand Croque dit « vas-y ».', btn: 'Tire !', n: 5, yes: ['Ça bouge !', 'Aïe ! Encore !', 'Ouille… continue', 'Presque !', 'PLOP !'], effect(n) { shake = .7; SFX.pop(); if (n === 5) { const p = croc.group.position; for (let i = 0; i < 40; i++) emit(p.x, p.y + 2, p.z + 4, { spread: 1, vr: 5, vy: 5, g: 8, life: 1.4, size: .22, color: 0xffffff }); } } },
-        intro: ['Une dent ? Quelle dent ? Je n’ai mal nulle… AÏE.', 'Bon. Tirez. Mais seulement quand je dis « vas-y ». Et pas un mot à personne.'], done: ['Oh. Oh ! Plus rien ! Je pourrais chanter !', 'Le chenal est à vous. Ce soir, lâchez les lucioles sur la berge du village.'] },
+      { g: 'honu', t: 'La grande toilette', type: 'jeu', jeu: 'jet', o: { mode: 'carapace' }, how: 'Parle à Grand-mère Honu pour finir sa toilette',
+        intro: ['Trois jours sans marée : je suis couverte de boue, je ne peux plus réfléchir.', 'Toi qui es petite et pleine d’eau… crache-moi un bon jet sur la carapace.'], done: ['Ahhh. Je revois mes souvenirs en couleurs.', 'Allez donc voir Kiko, sur les vasières à l’ouest. Il sait tout ce qui se passe au ras du sol.'] },
+      { g: 'kiko', t: 'Le duel de crachat', type: 'jeu', jeu: 'jet', o: { mode: 'duel' }, how: 'Parle à Kiko pour la revanche',
+        intro: ['Des infos ? Chez moi, ça se gagne au crachat.', 'Noix de coco qui sortent de l’eau : le premier à vingt. Je suis champion depuis mardi.'], done: ['Splotch ! Bien visé.', 'La nuit où tout s’est éteint, j’ai vu le Professeur Nasique noter quelque chose. Allez lui demander.'] },
+      { g: 'nasique', t: 'La pluie de mangues', type: 'jeu', jeu: 'jet', o: { mode: 'mangues' }, how: 'Parle au Professeur pour reprendre la cueillette',
+        intro: ['Mon rapport ? Il est dans ma tête, et ma tête ne fonctionne qu’à la mangue.', 'Décrochez-les d’un jet bien placé. Et évitez les guêpes, par pitié pour mon nez.'], done: ['Excellent ! Conclusion : sans une bonne fête, les lucioles ne reviennent pas.', 'Et Grand-mère prépare justement des gâteaux.'] },
+      { g: 'honu', t: 'La garde des gâteaux', type: 'jeu', jeu: 'jet', o: { mode: 'crabes' }, how: 'Parle à Grand-mère pour défendre les gâteaux', tod: .72,
+        intro: ['Trois gâteaux de lune, pour appeler la marée.', 'Seulement voilà : tous les crabes de la mangrove les ont sentis. Défendez-les !'], done: ['Pas une miette de moins qu’il ne faut.', 'Mais le chenal est bouché par ce douillet de Croque. Il a mal aux dents. Il n’osera jamais demander.'] },
+      { g: 'croque', t: 'Les dents de Monsieur Croque', type: 'jeu', jeu: 'jet', o: { mode: 'dent' }, how: 'Parle à Monsieur Croque pour continuer le brossage',
+        intro: ['Une dent ? Quelle dent ? Je n’ai mal nulle… AÏE.', 'Bon. Des microbes. Plein. Si vous en parlez à quelqu’un, je nie.'], done: ['Oh. Oh ! Plus rien ! Je pourrais chanter !', 'Le chenal est à vous. Le Professeur dit qu’il faut des lumières sur l’eau.'] },
+      { g: 'nasique', t: 'Les lanternes de la marée', type: 'jeu', jeu: 'jet', o: { mode: 'lanternes' }, how: 'Parle au Professeur pour rallumer les lanternes', tod: .84,
+        intro: ['Seizième théorie, la bonne : les lucioles reviennent si sept lanternes brillent ensemble.', 'Elles s’allument à l’eau. Ne me demandez pas pourquoi, j’ai un nez, pas une notice.'], done: ['Regardez-les accourir ! Des milliers !', 'Ce soir, sur la berge du village, lâchez-les avec Grand-mère.'] },
       { g: 'honu', t: 'La marée de lumières', type: 'finale', at: { x: 0, z: 24, r: 8 }, label: '✨ Lâcher les lucioles', how: 'Sur la berge nord du village, lâche les lucioles avec Aty et Ui' }
     ],
     finale: {
       title: 'La marée est revenue', end: 'La mer remonte jusqu’à la rivière, les lucioles dansent, et Monsieur Croque sourit de toutes ses dents (moins une).',
       spin: 0, dist: 11, high: 5.2, look: .8, seat: 3.2,
-      lines: [[null, 'La nuit tombe. Aty, Ui et toi ouvrez le panier à lucioles.'], ['Ui', 'Allez, les petites. Rentrez chez vous.'], [null, 'Une lumière. Puis dix. Puis mille.'], ['Grand-mère Honu', 'Les perles, maintenant. Posez-les sur l’eau.'], ['Aty', 'Regarde… l’eau monte ! Elle brille !'], ['Monsieur Croque', 'Plus mal aux dents, et la mer au ventre. Quelle belle soirée.'], ['Kotaro', 'J’en avais gardé une dans mon chapeau. …Bon. Vas-y, petite.'], [null, 'Toute la mangrove scintille. La rivière magique a retrouvé sa mer.']],
+      lines: [[null, 'La nuit tombe. Aty, Ui et toi ouvrez le panier à lucioles.'], ['Ui', 'Allez, les petites. Rentrez chez vous.'], [null, 'Une lumière. Puis dix. Puis mille.'], ['Grand-mère Honu', 'Maintenant, les lanternes. Posez-les sur l’eau.'], ['Aty', 'Regarde… l’eau monte ! Elle brille !'], ['Monsieur Croque', 'Plus mal aux dents, et la mer au ventre. Quelle belle soirée.'], ['Kotaro', 'J’en avais gardé une dans mon chapeau. …Bon. Vas-y, petite.'], [null, 'Toute la mangrove scintille. La rivière magique a retrouvé sa mer.']],
       start(c) {
         G.todGoal = .86; tide = 0; c.props = []; c.lights = 0;
         const h = turtle(); h.group.position.set(4, floorY(4, 20), 20); h.group.rotation.y = -.7; scene.add(h.group); c.h = h; c.props.push(h.group);

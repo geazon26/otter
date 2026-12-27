@@ -990,7 +990,7 @@ const Post = (() => {
       u.uSunS.value.set(tgt.x * .5 + .5, tgt.y * .5 + .5);
       u.uRays.value = under ? 0 : smooth(.35, .9, dir.dot(skyU.uSunDir.value)) * (1 - nightness);
       if (G.started) foc.copy(player.pos); else foc.set(HOME.x - 9, 1.5, HOME.z);
-      finish(camera, camera.position.distanceTo(foc), under ? .35 : G.started ? 1 : .8);
+      finish(camera, camera.position.distanceTo(foc), under ? .35 : G.cine?.type === 'jeu' ? 0 : G.started ? 1 : .8);
     },
     /* scène d'intérieur : décor + halo, sans eau */
     renderInside(sc, cam2) {
@@ -2644,7 +2644,7 @@ const comps = [], NPCS = {};
 let waterU, camBlockers = BLOCKERS;
 
 /* ---------- missions ---------- */
-const FREE = { free: true, t: 'Le monde est à toi', how: 'Balade-toi, pêche, et reviens quand tu veux. Le menu ☰ mène aux autres mondes.' };
+const FREE = { free: true, t: 'Le monde est à toi', how: 'Rencontre les cousines loutres et rejoue auprès de tes amis. Menu ☰ : les autres mondes.' };
 const curQuest = () => W.quests[G.qi] || FREE;
 const turnInNpc = () => { const q = curQuest(); return q.to || q.g; };
 const needText = need => Object.entries(need).map(([k, n]) => `${ITEMS[k].ic} ${ITEMS[k].n} ${Math.min(n, G.bag[k] || 0)}/${n}`).join(' · ');
@@ -2665,7 +2665,7 @@ function setupQuest(q) {
   if (q.type === 'simon') setupSimon(q);
   if (q.type === 'slide') setupPiles(q);
   if (q.type === 'herd') setupHerd(q);
-  if (q.tod !== undefined) G.todGoal = q.tod;
+  if (q.tod !== undefined && q.type !== 'jeu') G.todGoal = q.tod;
 }
 function completeQuest() {
   const q = curQuest();
@@ -2714,16 +2714,21 @@ openDialog = n => {
   npcHome(n);
 };
 function npcHome(n, text) {
+  if (n.cousine) return cousineTalk(n);
   const q = curQuest();
   if (G.active && q.type === 'talk' && n.id === q.to) { lines(q.done, [['✨ Merci !', () => { completeQuest(); closeDialog(); }, 1]]); return; }
   if (questReady() && n.id === turnInNpc()) { say(q.ready || 'Alors, tu as réussi ? Fais voir…', [['🎁 Voilà !', () => lines(q.done, [['✨ Merci !', () => { completeQuest(); closeDialog(); }, 1]]), 1]]); return; }
-  if (!G.active && n.id === q.g) { lines(q.intro, [['J’accepte !', () => { acceptQuest(); closeDialog(); }, 1], ['Plus tard', closeDialog]]); return; }
+  const play = q.type === 'jeu';
+  if (!G.active && n.id === q.g) { lines(q.intro, [[play ? 'C’est parti !' : 'J’accepte !', () => { acceptQuest(); closeDialog(); if (play) startJeu(q); }, 1], ['Plus tard', closeDialog]]); return; }
   let t = text || pick(n.hello);
   if (G.active && n.id === q.g && !q.free) t = 'Et notre mission ? ' + q.how;
   const choices = [];
+  if (G.active && play && n.id === q.g) choices.push(['▶️ Jouer', () => { closeDialog(); startJeu(q); }, 1]);
   if (G.active && q.type === 'race' && n.id === q.g) choices.push(['↻ Recommencer la course', () => { setupRace(q); closeDialog(); }, 1]);
   if (G.active && q.type === 'simon' && n.id === q.g) choices.push(['↻ Réécouter', () => { closeDialog(); replaySimon(); }, 1]);
   if (n.stories?.length) choices.push(['Raconte-moi', () => say(pick(n.stories), [['Retour', () => npcHome(n)]])]);
+  const old = W.quests.filter((x, i) => i < G.qi && x.type === 'jeu' && x.g === n.id);
+  if (old.length) choices.push(['🎮 Rejouer un jeu', () => say('Lequel te tente ?', [...old.map(x => [x.t, () => { closeDialog(); startJeu(x, true); }]), ['Retour', () => npcHome(n)]])]);
   choices.push(['À bientôt', closeDialog]);
   say(t, choices);
 }
@@ -2745,7 +2750,7 @@ const floorY = (x, z) => { const g = groundAt(x, z); return g < -.6 ? -.07 : g; 
 function setMark(n, ch) {
   if (n.markCh === ch) { n.mark.visible = !!ch; return; } n.markCh = ch; n.mark.visible = !!ch; if (!ch) return;
   const g = n.markCanvas.getContext('2d'); g.clearRect(0, 0, 128, 128);
-  g.fillStyle = ch === '?' ? '#9be27e' : '#ffd153'; g.strokeStyle = '#4a2f10'; g.lineWidth = 8; g.beginPath(); g.arc(64, 64, 52, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = ch === '?' ? '#9be27e' : ch === '✦' ? '#8fe3ff' : '#ffd153'; g.strokeStyle = '#4a2f10'; g.lineWidth = 8; g.beginPath(); g.arc(64, 64, 52, 0, TAU); g.fill(); g.stroke();
   g.fillStyle = '#3b230e'; g.font = '700 80px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 70); n.mark.material.map.needsUpdate = true;
 }
 function updateCast(dt, time) {
@@ -2758,11 +2763,13 @@ function updateCast(dt, time) {
     n.o.group.rotation.y = n.yaw;
     if (!n.keepY && n.y === undefined) n.pos.y = floorY(n.pos.x, n.pos.z);
     const swim = !n.make && heightAt(n.pos.x, n.pos.z) < -.6;
-    n.o.pose(dt, { turn: angDiff(yaw0, n.yaw) / Math.max(dt, .001), speed: 0, swim, surface: swim, upright: !swim && (talking || d < 9), talking: talking && UI.typing });
+    n.o.pose(dt, n.state ? { ...n.state, talking: talking && UI.typing } : { turn: angDiff(yaw0, n.yaw) / Math.max(dt, .001), speed: 0, swim, surface: swim, upright: !swim && (talking || d < 9), talking: talking && UI.typing });
     let mark = '';
     if (!G.active && n.id === q.g) mark = '!';
     else if (G.active && n.id === turnInNpc() && (questReady() || q.type === 'talk')) mark = '?';
-    setMark(n, talking ? '' : mark);
+    if (G.active && q.type === 'jeu' && n.id === q.g) mark = '!';
+    if (n.cousine && !carnet()[n.cousine]) mark = '✦';
+    setMark(n, talking || G.cine ? '' : mark);
     n.mark.position.set(n.pos.x, n.pos.y + (n.top ?? 2.7 * n.o.group.scale.y) + .5 + Math.sin(time * 3) * .15, n.pos.z);
   }
   for (const m of movers) m(dt, time);
@@ -3059,7 +3066,7 @@ function startCine(q) {
   F.start?.(c); SFX.quest(); cineNext(); updateCamera(.016, 0, true);
 }
 function cineNext() {
-  const c = G.cine; if (!c) return; if (c.type === 'hop') return hopPress();
+  const c = G.cine; if (!c) return; if (c.type === 'hop') return hopPress(); if (c.type === 'jeu') return jeuAction();
   c.i++; c.lt = 0;
   if (c.i >= c.F.lines.length) {
     $('cineBox').classList.add('hidden'); const e = $('cineEnd'); e.classList.remove('hidden');
@@ -3070,7 +3077,7 @@ function cineNext() {
   c.F.onLine?.(c.i, c);
 }
 function updateCine(dt, time) {
-  const c = G.cine; if (c.type === 'hop') { updateHop(dt); for (const n of comps) n.o.pose(dt, { upright: true }); player.otter.pose(dt, { upright: true }); return; }
+  const c = G.cine; if (c.type === 'jeu') return updateJeu(dt, time); if (c.type === 'hop') { updateHop(dt); for (const n of comps) n.o.pose(dt, { upright: true }); player.otter.pose(dt, { upright: true }); return; }
   c.t += dt; c.lt += dt;
   for (const who of [player, ...comps]) (who === player ? player.otter : who.o).pose(dt, { upright: true, talking: false });
   c.F.update?.(dt, c);
@@ -3266,6 +3273,7 @@ function updateCamera(dt, time, snap) {
     camera.position.set(T.x + Math.sin(a) * T.d, T.h + Math.sin(time * .11), T.z + Math.cos(a) * T.d); camera.lookAt(T.x, T.y, T.z); return;
   }
   if (G.cine && G.cine.type === 'cine') { cineCamera(dt, snap); return; }
+  if (G.cine && G.cine.type === 'jeu') { jeuCamera(dt, snap); return; }
   cam.idle += dt;
   const wet = player.mode === 'under' || player.mode === 'surface';
   if (cam.idle > 1.2 && player.speed > 2 && !UI.open) { const d = angDiff(cam.yaw, player.yaw + Math.PI); cam.yaw += d * Math.min(1, dt * (wet ? 2 : 1.1)) * clamp((Math.cos(d) + .9), 0, 1); }
@@ -3303,6 +3311,7 @@ function questTarget() {
   if (!G.active) return NPCS[q.g]?.pos;
   if (questReady()) return NPCS[turnInNpc()]?.pos;
   if (q.type === 'talk') return NPCS[q.to].pos;
+  if (q.type === 'jeu') return NPCS[q.g].pos;
   if (q.type === 'race') return rings[G.race?.i]?.position;
   if (q.type === 'simon') return { x: q.stones.at[0], y: 0, z: q.stones.at[1] };
   const near = list => { let best = null, bd = 1e9; for (const t of list) { const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z); if (d < bd) { bd = d; best = t; } } return best; };
@@ -3366,6 +3375,7 @@ openMenu = () => openPanel(b => {
   el('p', MOBILE ? 'Joystick à gauche (pousse à fond pour sprinter). Glisse à droite pour tourner la caméra. Maintiens Sauter en l’air pour planer.' : 'ZQSD bouger · Maj sprint · Espace sauter (maintenir : planer) · C plonger · E agir · G glisser', '', b);
   el('button', 'Reprendre', 'pill', b).onclick = closePanel;
   el('button', '📜 Journal', 'pill', b).onclick = openJournal;
+    el('button', `📖 Carnet des loutres (${carnetCount()}/${CARNET_N})`, 'pill', b).onclick = openCarnet;
   el('button', '🧭 Changer de monde', 'pill', b).onclick = () => openWorlds(W.id);
   el('button', '🏞️ Retour à la vallée', 'pill', b).onclick = backHome;
   el('button', '💾 Ma sauvegarde', 'pill', b).onclick = openSave;
@@ -3404,13 +3414,15 @@ openSave = () => {
 /* ---------- sauvegarde ---------- */
 function save() {
   if (!G.started || !W) return;
-  const m = mondesRead(), p = player.safe && W.voidY !== undefined ? player.safe : player.pos;
-  m.w[W.id] = { qi: G.qi, active: G.active, prog: G.prog, bag: G.bag, best: G.best, fin: G.fin, x: +p.x.toFixed(1), z: +p.z.toFixed(1) };
+  const m = mondesRead(), p = G.cine?.type === 'jeu' ? G.cine.home.pos : player.safe && W.voidY !== undefined ? player.safe : player.pos;
+  m.w[W.id] = { v: 2, qi: G.qi, active: G.active, prog: G.prog, bag: G.bag, best: G.best, fin: G.fin, x: +p.x.toFixed(1), z: +p.z.toFixed(1) };
   m.last = W.id; mondesWrite(m);
 }
 function loadWorld() {
   const s = mondesRead().w[W.id]; if (!s) return false;
-  G.qi = clamp(s.qi | 0, 0, W.quests.length); G.active = !!s.active; G.prog = +s.prog || 0; G.bag = { ...s.bag }; G.best = { ...s.best }; G.fin = !!s.fin;
+  G.fin = !!s.fin;
+  if (s.v === 2) { G.qi = clamp(s.qi | 0, 0, W.quests.length); G.active = !!s.active; G.prog = +s.prog || 0; } else if (G.fin) G.qi = W.quests.length;
+  G.bag = {}; G.best = { ...s.best };
   if (Number.isFinite(s.x) && groundAt(s.x, s.z) > -.6) player.pos.set(s.x, groundAt(s.x, s.z), s.z);
   return true;
 }
@@ -3448,6 +3460,7 @@ function frame(dt) {
   if (player.otter) player.otter.setFur(furAt(camera.position.distanceTo(player.pos)));
   for (const n of Object.values(NPCS)) n.o.setFur?.(furAt(camera.position.distanceTo(n.pos)));
   for (const c of comps) c.o.setFur(furAt(camera.position.distanceTo(c.pos)));
+  player.food = 100;
   if (G.started) updateHud(dt);
   Post.render(waterU, under);
 }
@@ -3515,6 +3528,7 @@ function dressWorld() {
 }
 
 /* ---------- démarrage ---------- */
+document.head.appendChild(document.createElement('style')).textContent = '#bBag,#bagSum,.bar:has(#bFood){display:none!important}';
 function start(fresh) {
   if (G.started) return; SFX.start(); SFX.squeak(1.2);
   G.started = true; $('title').classList.add('out'); setTimeout(() => $('title').classList.add('hidden'), 900);
@@ -3546,6 +3560,7 @@ function init() {
   dressWorld();
   player.otter = new Otter({ fur: 0x7f6d5c, scale: 1.14 }); if (!W.outfit) player.otter.addCrown(0xff8fb3); scene.add(player.otter.group);
   const resumed = loadWorld();
+  addCousines(); carnetButton();
   player.otter.group.position.copy(player.pos); player.otter.group.rotation.y = player.yaw; player.otter.pose(.016, {});
   buildCompanions(); buildMap();
   if (W.outfit) { W.outfit(player.otter, 'moi'); for (const n of comps) W.outfit(n.o, n.id); }
@@ -3560,7 +3575,7 @@ function init() {
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clear(); save(); SFX.pause(true); } else { last = performance.now(); SFX.pause(false); } });
   addEventListener('pointerdown', () => { if (G.started) SFX.start(); });
-  window.__game = { W, G, player, NPCS, items, pads, comps, prey, stones, rings, piles, flock, frame, start, openDialog: n => openDialog(n), context, doAction, collect, take, completeQuest, acceptQuest, questDone, curQuest, questTarget, input, cam, UI, hopPress, cineNext, endCine, startCine, startSlide, touchStone, replaySimon, sendComp, startFly, closeDialog, closePanel, openMap, openMenu, renderer, camera, get simon() { return simon; }, get hop() { return hop; }, resetComp, groundAt: (x, z) => groundAt(x, z), heightAt };
+  window.__game = { W, G, player, NPCS, items, pads, comps, prey, stones, rings, piles, flock, frame, start, openDialog: n => openDialog(n), context, doAction, collect, take, completeQuest, acceptQuest, questDone, curQuest, questTarget, input, cam, UI, hopPress, cineNext, endCine, startCine, startJeu, quitJeu, get jeu() { return JEU; }, COUSINES, openCarnet, camera, startSlide, touchStone, replaySimon, sendComp, startFly, closeDialog, closePanel, openMap, openMenu, renderer, camera, get simon() { return simon; }, get hop() { return hop; }, resetComp, groundAt: (x, z) => groundAt(x, z), heightAt };
   requestAnimationFrame(t2 => { last = t2; loop(t2); });
 }
 
@@ -3664,10 +3679,16 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
     put([boxg(1.5, .12, .16, 0x5c3522, -2.5, 1.9, 3.15), boxg(.12, 1.3, .16, 0x5c3522, -2.5, 1.9, 3.15), boxg(1.5, .12, .16, 0x5c3522, 2.5, 1.9, 3.15), boxg(.12, 1.3, .16, 0x5c3522, 2.5, 1.9, 3.15), boxg(3, .5, .2, 0xf2dfb4, 0, 3, 3.15)], x, z, { y });
     lantern(x - 5.4, z + 5); lantern(x + 4, z + 5.2); bunting(x - 6, z + 7, x + 5, z + 7.6, 3);
   };
-  const monkey = (hat) => critter(b => {
-    const P = [sph(.62, 0xa79d94, 0, .35, 0, 1, 1.05, .9), sph(.55, 0xb3a9a0, 0, 1.18, .05), sph(.34, 0xe0857a, 0, 1.13, .37, 1.05, 1, .7), sph(.13, 0xa79d94, -.56, 1.25, 0), sph(.13, 0xa79d94, .56, 1.25, 0), sph(.05, 0x8a3b35, 0, 1.06, .61, 1.4, .7, 1), limb(-.45, .6, .1, -.3, .1, .6, .16, .13, 0xa79d94), limb(.45, .6, .1, .3, .1, .6, .16, .13, 0xa79d94)];
-    eyes(P, .12, 1.21, .57, .05);
-    if (hat) P.push(sph(.46, 0xf6faff, 0, 1.62, -.02, 1.1, .45, 1.1), cyl(.05, .05, 1.8, 0x6b4a30, .8, .8, .2), sph(.13, 0x8fd18a, .8, 1.75, .2), sph(.16, 0xf2ece0, 0, .83, .5, 1.3, 1, .6));
+  /* un phoque qui barbote, et le renard blanc qui médite */
+  const seal = () => critter(b => {
+    const P = [sph(.75, 0x9aa6bd, 0, .15, -.3, 1, .7, 1.3), sph(.55, 0xa8b4ca, 0, .9, .15), sph(.32, 0xe8ecf4, 0, .72, .55, 1.3, .8, .8), sph(.1, 0x20202c, 0, .82, .85)];
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) P.push(limb(s * .1, .7 - k * .07, .76, s * .65, .72 - k * .16, .72, .012, .006, 0x4a4a5a, 4));
+    eyes(P, .2, 1.05, .6, .07); b.add(solidMesh(P));
+  }, { breathe: .05, speed: 1.6 });
+  const fox = () => critter(b => {
+    const W0 = 0xf7fbff, P = [sph(.65, W0, 0, .65, 0, 1, 1.15, .95), sph(.5, W0, 0, 1.55, .1), sph(.26, 0xe8eef8, 0, 1.4, .52, .9, .75, 1.3), sph(.09, 0x22202a, 0, 1.45, .85), sph(.5, 0x8fb4e8, 0, 1.05, .05, 1.1, .3, 1.05)];
+    for (const s of [-1, 1]) P.push(pc(new THREE.ConeGeometry(.19, .55, 8), W0, s * .3, 2.05, 0, 1, 1, .7, 0, 0, -s * .25), pc(new THREE.ConeGeometry(.1, .35, 8), 0xf0a7b4, s * .3, 2.0, .1, 1, 1, .4, 0, 0, -s * .25), pc(new THREE.TorusGeometry(.1, .025, 5, 12, Math.PI), 0x22202a, s * .2, 1.6, .55), limb(s * .25, .5, .4, s * .25, .05, .55, .13, .11, W0));
+    for (let i = 0; i < 6; i++) P.push(sph(.4 - Math.abs(i - 2.5) * .05, i > 3 ? 0xcfe0fa : W0, .55 + i * .13, .25 + i * i * .045, -.55 + i * .08));
     b.add(solidMesh(P));
   });
   const makeBear = () => critter((b, g) => {
@@ -3699,6 +3720,7 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
   const melt = () => { melted = true; if (ice) ice.userData.melt = 1; };
 
   WORLDS.neige = {
+    fir,
     icon: '❄️', name: 'Le Pays des Neiges', short: 'Pays des Neiges', chapter: 'La source gelée',
     blurb: 'La rivière magique s’est arrêtée de couler, et un flocon s’est posé sur ton nez. Avec Aty et Ui, remonte derrière la cascade jusqu’à la montagne blanche.',
     center: { x: 0, z: -15 }, bounds: 112, start: { x: 14, z: 62, yaw: Math.PI }, tod: .4, dirt: 0xf4f9ff, spray: 0xffffff, fog: .0052, waterSound: .1,
@@ -3736,19 +3758,17 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
     welcome: ['Oh ! Des visiteurs ! Entrez vite, vous avez les moustaches gelées.', 'Je suis Momiji, je tiens l’auberge. Depuis trois jours, tout gèle : la source, le lac, même ma soupe.', 'On dit que ça vient de la tanière, tout au nord. Mais d’abord, il faut vous apprendre la neige !'],
     build() {
       buildIce(); inn();
-      const keep = [[INN.x, INN.z, 14], [DEN.x, DEN.z, 17], [CAVE.x, CAVE.z, 10], [SPRING.x, SPRING.z, 13], [48, -78, 7], [14, 62, 8], [28, 38, 8], [20, 50, 14], [18, 50, 3], [26, 52, 3], [-16, 44, 3], [-30, -20, 4]];
+      const keep = [[INN.x, INN.z, 14], [DEN.x, DEN.z, 17], [CAVE.x, CAVE.z, 10], [SPRING.x, SPRING.z, 13], [48, -78, 7], [14, 62, 8], [28, 38, 8], [20, 50, 14], [18, 50, 3], [26, 52, 3], [-16, 44, 3], [-30, -20, 4], [18, -27, 6], [23, -22, 4], [43, 21, 4]];
       const ok = (x, z, h) => h > .5 && frozen(x, z) > 3.5 && clear(x, z, keep) && pathDist(x, z, SLED) > 4.5 && pathDist(x, z, [[14, 62], [28, 38], [12, 18], [2, -30], [0, -80]]) > 4;
       const trees = sow(330, ok, 31);
       for (const [snow, list] of [[true, trees.filter(t => t.k < .55)], [false, trees.filter(t => t.k >= .55)]]) scatter(fir(snow), feltM, list, { cast: true, chunk: 70 });
       for (const t of trees) if (Math.hypot(t.x, t.z + 15) < 118) { addCollider(t.x, t.z, .45 * t.s); BLOCKERS.push({ x: t.x, y: t.y + 2.6 * t.s, z: t.z, r: 2.1 * t.s }); }
       const rock = paint(rockGeo(8, 3), 0x8791a6, (c, x, y) => { if (y > .18) c.set(0xf4f9ff); }); rock.deleteAttribute('uv');
       scatter(rock, feltM, sow(70, ok, 55).map(t => ({ ...t, s: .5 + t.k * 1.2 })), { cast: true, chunk: 90 });
-      for (let i = 0; i < 6; i++) addFish('omble', LAKE.x, LAKE.z, 14);
-      addFish('omble', 0, 14, 5); addFish('omble', 8, 56, 5);
       snowman(27, 47, .2); snowman(-19, -28, 1.2); snowman(40, -4, -1.2);
       /* source chaude */
       for (let k = 0; k < 24; k++) { const a = k / 24 * TAU, x = SPRING.x + Math.cos(a) * 10.4, z = SPRING.z + Math.sin(a) * 10.4; if (k % 7 === 3) continue; put([sph(1.1, k % 2 ? 0x8d8a92 : 0x7f7c86, 0, .2, 0, 1.2, .75, 1, 10, 8), sph(.7, 0xf4f9ff, .1, .75, 0, 1.2, .35, 1, 8, 6)], x, z, { ry: a, s: .8 + (k % 3) * .2 }); }
-      [[52, -43, 0], [58, -37, 0], [57, -44, 0]].forEach(([x, z], i) => { const m = monkey(); m.group.position.set(x, -.62, z); m.group.rotation.y = i * 2.3 - 1; scene.add(m.group); movers.push(dt => { m.pose(dt); }); });
+      [[52, -43, 0], [58, -37, 0], [57, -44, 0]].forEach(([x, z], i) => { const m = seal(); m.group.position.set(x, -.55, z); m.group.rotation.y = i * 2.3 - 1; scene.add(m.group); movers.push(dt => { m.pose(dt); }); });
       /* grotte de cristal */
       for (let k = 0; k < 12; k++) { const a = -.5 + k / 12 * TAU * .8 + 2.6, x = CAVE.x + Math.cos(a) * 9.5, z = CAVE.z + Math.sin(a) * 9.5; put([sph(1.7, 0x6d7390, 0, 1, 0, 1, 1.5 + (k % 3) * .4, 1, 9, 7), sph(1.2, 0xf4f9ff, 0, 3 + (k % 3) * .6, 0, 1.1, .45, 1.1, 8, 6)], x, z, { solid: 1.5 }); const c = new THREE.Mesh(merge([pc(new THREE.OctahedronGeometry(.6), [0x8fe6ff, 0xc9a2ff, 0xffa8dc][k % 3], 0, 1, 0, .6, 1.8, .6, 0, k, .3)]), glowM); c.position.set(CAVE.x + Math.cos(a) * 7.6, heightAt(x, z), CAVE.z + Math.sin(a) * 7.6); scene.add(c); }
       /* tanière */
@@ -3768,11 +3788,11 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
       /* les habitants */
       addNpc('momiji', { name: 'Momiji', role: 'Panda roux, aubergiste', look: { species: 'cat', fur: 0xc4562c, cream: 0xfbf1e2, paw: 0x3a241a, scarf: 0x5b8c5a, iris: 0x7a4a20, scale: 1.05 }, x: 28, z: 38, pitch: 1.1,
         svg: faceSvg('#cfe4d8', '<circle cx="12" cy="17" r="8" fill="#c4562c"/><circle cx="48" cy="17" r="8" fill="#c4562c"/><circle cx="12" cy="17" r="4" fill="#fbf1e2"/><circle cx="48" cy="17" r="4" fill="#fbf1e2"/><ellipse cx="30" cy="33" rx="22" ry="20" fill="#c4562c"/><ellipse cx="18" cy="37" rx="7" ry="6" fill="#fbf1e2"/><ellipse cx="42" cy="37" rx="7" ry="6" fill="#fbf1e2"/><ellipse cx="30" cy="41" rx="10" ry="8" fill="#fbf1e2"/><ellipse cx="30" cy="37" rx="4" ry="3" fill="#2b1a14"/><path d="M25 44q5 4 10 0" stroke="#4a2a28" stroke-width="1.5" fill="none"/><path d="M16 52q14 9 28 0l-2 7q-12 5-24 0z" fill="#5b8c5a"/>'),
-        hello: ['Une soupe ? Ah non, pas avant que les poissons soient pêchés.', 'Essuyez vos pattes, les petites loutres.'],
-        stories: ['L’hiver, ici, c’est doux d’habitude. On se baigne avec les singes et on fait de la luge.', 'Un jour, un ours a dormi si fort que la neige est tombée du toit. Il s’appelle Bō.'] });
-      addNpc('saru', { name: 'Sensei Saru', role: 'Le sage des bains chauds', make: () => monkey(true), x: 43.5, z: -34, top: 2.2, pitch: .7,
-        svg: faceSvg('#bfdcee', '<circle cx="30" cy="33" r="21" fill="#b3a9a0"/><ellipse cx="30" cy="34" rx="13" ry="13" fill="#e0857a"/><path d="M13 20q17-17 34 0q-17-6-34 0z" fill="#f6faff"/><path d="M25 41q5 3 10 0" stroke="#8a3b35" stroke-width="2" fill="none"/>'),
-        hello: ['Hou hou. L’eau est bonne. Le reste du monde, moins.', 'Qui court trop vite glisse. Qui glisse bien arrive le premier.'],
+        hello: ['Une soupe ? Elle mijote, revenez après une bonne glissade.', 'Essuyez vos pattes, les petites loutres.'],
+        stories: ['L’hiver, ici, c’est doux d’habitude. On se baigne avec les phoques et on fait de la luge.', 'Un jour, un ours a dormi si fort que la neige est tombée du toit. Il s’appelle Bō.'] });
+      addNpc('kitsu', { name: 'Sensei Kitsu', role: 'Le renard blanc des bains chauds', make: fox, x: 43.5, z: -34, top: 2.7, pitch: 1.25,
+        svg: faceSvg('#bfdcee', '<path d="M10 8l10 18h-12zM50 8l-10 18h12z" fill="#f7fbff"/><path d="M8 26q22-14 44 0l-22 30z" fill="#f7fbff"/><circle cx="30" cy="50" r="4" fill="#22202a"/><path d="M19 30q4-4 8 0M33 30q4-4 8 0" stroke="#22202a" stroke-width="2" fill="none"/>'),
+        hello: ['L’eau est bonne. Le reste du monde, moins.', 'Qui court trop vite glisse. Qui glisse bien arrive le premier.'],
         stories: ['Bō est le gardien de la source. Quand il dort bien, elle coule. Quand il ne dort pas…', 'Il éternue. Et ses éternuements sont en glace.'] });
       addNpc('kotaro', { name: 'Kotaro', role: 'Frileux, mais fier', look: KOTARO_LOOK, x: 45.5, z: -76, pitch: .85, stories: ['Je ne tremble pas. Je danse sur place.', 'Si tu répètes que je t’ai aidée, je nie.'], hello: ['B-b-brr. J’ai pas froid. Pas du tout.', 'Tiens, les trois inséparables. Vous me suivez ?'] });
       if (G.fin) melt();
@@ -3787,37 +3807,24 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
     },
     onCollect(k, it) { if (k === 'petit') { const o = it.m.userData.kid; follow(o, it); SFX.peep(); toast('🦫 « Maman nous cherche ? » Le petit te suit !'); } },
     quests: [
-      { g: 'momiji', t: 'Les premiers flocons', type: 'slide', piles: [[18, 50], [27, 53], [-16, 44]], how: 'Glisse sur le ventre (bouton Glisser) à travers les 3 tas de neige à drapeau',
-        intro: ['La neige, ça ne se marche pas : ça se glisse !', 'J’ai planté trois drapeaux dans des tas de poudreuse. Fonce dedans sur le ventre.'], done: ['Pouf, pouf, pouf ! Vous avez ça dans le sang.'] },
-      { g: 'momiji', t: 'La soupe qui réchauffe', need: { omble: 3 }, hint: 'Saute dans un trou du lac gelé et nage sous la glace.',
-        intro: ['Il me faut trois ombles des glaces pour la soupe.', 'Le lac est gelé, à l’ouest. Plongez par un trou… et n’oubliez pas par où vous êtes entrées !'], done: ['Trois beaux ombles. La soupe sera prête quand vous reviendrez… enfin, quand le feu reprendra.', 'Au fait, un grognon tout noir vous attend en haut de la piste de luge.'] },
-      { g: 'kotaro', t: 'La grande luge', type: 'race', rings: SLED, rival: { name: 'Kotaro', look: KOTARO_LOOK, speed: 8.6 }, how: 'Fais la course sur le ventre !',
-        intro: ['Vous ? En Pays des Neiges ? Pfff. Je parie que vous ne savez même pas glisser.', 'Premier arrivé en bas. Si je gagne, je garde la place près du feu.'], done: ['…J’avais une crampe. Et de la neige dans l’œil.', 'Bon. J’ai vu deux petits castors pleurnicher vers le nord. Demandez à la dame de l’auberge.'] },
-      { g: 'momiji', t: 'Les petits de Mère Castor', need: { petit: 2 }, hint: 'L’un est sous la neige (Aty creuse), l’autre dans un sapin (Ui grimpe).',
-        setup() { followers.splice(0).forEach(f => f.o.group.removeFromParent()); clearItems('petit'); const have = G.bag.petit || 0; for (let i = 0; i < have; i++) follow(kid(), player.pos);
-          [[-30, -20, undefined, 'aty'], [22, -56.4, 'top', 'ui']].slice(have).forEach(([x, z, y, by]) => addItem('petit', x, z, { by, y: y ? heightAt(22, -58) + 4.2 : undefined })); },
-        cleanup() { followers.splice(0).forEach(f => f.o.group.removeFromParent()); },
-        intro: ['Deux petits castors ? Ceux de votre voisine de l’étang, qui demande toujours où ils sont !', 'Ils ont dû suivre les flocons. Retrouvez-les : Aty a le meilleur flair, et Ui grimpe comme personne.'], done: ['Les voilà bien au chaud. Mère Castor va pouvoir respirer.', 'Allez voir Sensei Saru aux bains chauds, à l’est. Il sait tout sur Bō.'] },
-      { g: 'saru', t: 'La grotte qui chante', type: 'simon', rounds: [3, 4, 5], how: 'Écoute les cristaux puis touche-les dans le même ordre',
-        stones: { at: [CAVE.x, CAVE.z], r: 4.6, n: 5, colors: [0x8fe6ff, 0xc9a2ff, 0xffa8dc, 0xffd97a, 0x9bf0b0], notes: [392, 440, 523, 587, 659], make: c => solidMesh([pc(new THREE.OctahedronGeometry(.7), c, 0, 1.3, 0, .75, 1.7, .75), sph(.6, 0x6d7390, 0, .15, 0, 1.2, .5, 1.2)], glowM, false) },
-        intro: ['Hou. Pour endormir un ours, il faut une berceuse. Je l’ai oubliée.', 'Mais la grotte de cristal, au nord-ouest, s’en souvient. Écoutez-la.'], done: ['Hou hou ! C’est ça, la berceuse ! Gardez-la bien au chaud dans vos oreilles.'] },
-      { g: 'saru', t: 'Le goûter des singes', need: { baie: 4 }, hint: 'Deux au sol, deux en haut des sapins (Ui).',
-        setup() { clearItems('baie'); const have = G.bag.baie || 0; [[8, -34], [-14, 4], [-24, 31.6, 'ui'], [-34, -28.4, 'ui']].slice(have).forEach(([x, z, by]) => addItem('baie', x, z, by ? { by, y: heightAt(x, z - 1.6) + 4 } : {})); },
-        intro: ['Un secret, ça se raconte le ventre plein.', 'Quatre baies d’hiver, et je vous dis pourquoi Bō ne dort plus.'], done: ['Miam. Voici le secret : son nid est tout plat. Un ours sur la pierre, ça ne dort pas.'] },
-      { g: 'saru', t: 'Un lit douillet', need: { mousse: 2, miel: 1, laine: 2 }, hint: 'Mousse sous la neige (Aty), miel dans la ruche (Ui), laine près des rochers.',
-        setup() { clearItems('mousse'); clearItems('miel'); clearItems('laine');
-          [[-38, -38], [44, 8]].slice(G.bag.mousse || 0).forEach(([x, z]) => addItem('mousse', x, z, { by: 'aty' }));
-          if (!G.bag.miel) addItem('miel', -30, 47.6, { by: 'ui', y: heightAt(-30, 46) + 3.4 });
-          [[-20, -26], [38, -6]].slice(G.bag.laine || 0).forEach(([x, z]) => addItem('laine', x, z)); },
-        intro: ['Il lui faut de la mousse, pour le dos. De la laine, pour les pieds. Et une cuillère de miel, pour les rêves.'], done: ['Parfait. Ça fait un beau baluchon. Momiji vous montrera le chemin de la tanière.'] },
-      { g: 'momiji', t: 'Chut !', type: 'sneak', zone: { x: DEN.x, z: DEN.z + 8, r: 17 }, at: { x: DEN.x, z: DEN.z + 3.6, r: 3.4 }, noise: () => WORLDS.neige.sneeze(), how: 'Approche l’ours sans courir ni glisser : pousse à peine le joystick',
-        intro: ['La tanière est tout au nord, en remontant la rivière gelée.', 'Attention : pas de course, pas de glissade, pas de bond. Il a le sommeil très fragile.'], done: ['Le lit est glissé sous son dos. Il ne manque que la berceuse…'] },
-      { g: 'momiji', t: 'La berceuse', type: 'finale', at: { x: DEN.x, z: DEN.z + 5, r: 7 }, label: '🎵 Chanter la berceuse', how: 'Chante la berceuse à l’ours, avec Aty et Ui' }
+      { g: 'momiji', t: 'La première descente', type: 'jeu', jeu: 'piste', o: { mode: 'flocons' }, how: 'Parle à Momiji pour redescendre la piste',
+        intro: ['La neige, ça ne se marche pas : ça se glisse !', 'La grande pente commence derrière l’auberge. Attrapez-moi un plein tablier de flocons.'], done: ['Regardez-moi ces moustaches givrées ! Vous avez ça dans le sang.'] },
+      { g: 'momiji', t: 'Le bonhomme de neige géant', type: 'jeu', jeu: 'arene', o: { mode: 'bonhomme' }, how: 'Parle à Momiji pour retourner à ton bonhomme',
+        intro: ['Sans gardien devant la porte, le froid entre partout.', 'Il me faut un bonhomme de neige. Pas un petit : un GÉANT. Trois grosses boules.'], done: ['Quelle prestance ! Le vent n’osera plus entrer.', 'Allez voir Sensei Kitsu, aux bains chauds à l’est. Il sait tout sur Bō.'] },
+      { g: 'kitsu', t: 'La bataille des pingouins', type: 'jeu', jeu: 'arene', o: { mode: 'bataille' }, how: 'Parle à Kitsu pour reprendre la bataille',
+        intro: ['Je connais la berceuse qui endort les ours. Mais les pingouins m’ont chipé mon carnet.', 'Ils ne rendent que ce qu’on gagne. À la boule de neige, évidemment.'], done: ['Mon carnet ! Un peu mouillé. La berceuse est à la page douze.', 'Un grognon tout noir rôde en haut de la piste de luge. Il dit qu’il a vu la tanière.'] },
+      { g: 'kotaro', t: 'La grande luge', type: 'jeu', jeu: 'piste', o: { mode: 'course' }, how: 'Parle à Kotaro pour la revanche',
+        intro: ['Vous ? En Pays des Neiges ? Pfff. Je parie que vous ne savez même pas glisser.', 'Premier arrivé en bas. Si je gagne, je garde la place près du feu.'], done: ['…J’avais une crampe. Et de la neige dans l’œil.', 'Bon. J’ai vu des petits castors partir à la dérive sur la pente. Prévenez la dame de l’auberge.'] },
+      { g: 'momiji', t: 'Les petits de Mère Castor', type: 'jeu', jeu: 'piste', o: { mode: 'castors' }, how: 'Parle à Momiji pour retourner les chercher',
+        intro: ['Les petits de votre voisine de l’étang ! Ceux qu’elle cherche toujours !', 'Ils se sont éparpillés sur la pente. Cueillez-les au passage, en douceur.'], done: ['Les voilà bien au chaud. Mère Castor va pouvoir respirer.', 'Chut… vous entendez ? Ce grondement, là-haut…'] },
+      { g: 'kitsu', t: 'L’avalanche', type: 'jeu', jeu: 'piste', o: { mode: 'avalanche' }, how: 'Parle à Kitsu pour refaire face à l’avalanche',
+        intro: ['Bō a éternué. Très fort. La montagne entière descend.', 'Courez devant elle jusqu’au bas de la vallée. Enfin… glissez.'], done: ['Vivantes et décoiffées. Parfait.', 'Il est temps d’aller le bercer. Momiji vous attendra à la tanière, tout au nord.'] },
+      { g: 'momiji', t: 'La berceuse', type: 'finale', at: { x: DEN.x, z: DEN.z + 5, r: 7 }, label: '🎵 Chanter la berceuse', how: 'Va à la tanière, tout au nord, et chante avec Aty et Ui' }
     ],
     finale: {
       title: 'La source coule à nouveau', end: 'Bō dort, les petits castors rentrent chez leur maman, et la rivière magique brille de plus belle.',
       spin: 0, dist: 11, high: 4.6, look: 1.6, seat: 4.6,
-      lines: [[null, 'Dans la tanière, Aty étale la mousse et Ui pose le miel.'], ['Aty', 'À trois. Tout doucement.'], ['Ui', '« Dors, gros nuage, dors, la rivière veille sur toi… »'], [null, 'L’ours bâille. Un dernier éternuement… tout petit.'], ['Bō', 'Mmmh… merci, les petites loutres… zzz…'], [null, 'La glace craque, puis chante. La source se remet à couler !'], ['Kotaro', 'Je ne pleure pas. C’est le froid. Et… merci pour l’écharpe.'], [null, 'Loin en bas, la rivière magique brille à nouveau.']],
+      lines: [[null, 'Dans la tanière, Aty borde l’ours et Ui ouvre le carnet de Kitsu.'], ['Aty', 'À trois. Tout doucement.'], ['Ui', '« Dors, gros nuage, dors, la rivière veille sur toi… »'], [null, 'L’ours bâille. Un dernier éternuement… tout petit.'], ['Bō', 'Mmmh… merci, les petites loutres… zzz…'], [null, 'La glace craque, puis chante. La source se remet à couler !'], ['Kotaro', 'Je ne pleure pas. C’est le froid. Et… merci pour l’écharpe.'], [null, 'Loin en bas, la rivière magique brille à nouveau.']],
       start(c) { const b = blanket(); b.position.copy(bear.group.position); scene.add(b); c.props = [b]; G.todGoal = .73; },
       onLine(i, c) {
         if (i === 2) [523, 440, 392, 440, 523, 659].forEach((f, k) => setTimeout(() => SFX.note(f), k * 420));
@@ -3922,6 +3929,7 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
   const firefly = () => { const g = new THREE.Group(); g.add(new THREE.Mesh(merge([sph(.17, 0xf6ff7a, 0, 0, 0), sph(.1, 0x5a4a2a, 0, .1, .14), sph(.14, 0xe8fbff, -.17, .12, -.02, 1.2, .18, .7), sph(.14, 0xe8fbff, .17, .12, -.02, 1.2, .18, .7)]), glowM)); return g; };
 
   WORLDS.mangrove = {
+    turtle, skipper, croc: makeCroc,
     icon: '🌴', name: 'La Mangrove', short: 'Mangrove', chapter: 'La marée de lumières',
     blurb: 'Les lucioles se sont éteintes et la marée ne revient plus. Avec Aty et Ui, descends la rivière jusqu’au pays où les arbres marchent dans l’eau.',
     center: { x: 0, z: -20 }, bounds: 108, start: { x: 0, z: 54, yaw: Math.PI }, tod: .42, dirt: 0x8d6b4b, spray: 0xd8f6ee, fog: .0055, waterSound: .25,
@@ -3965,15 +3973,12 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
       for (const [x, z] of [[-4, 36], [5, 45], [-2, 25], [41, 14], [-42, -40]]) { put([cyl(.09, .12, 2.1, 0x7a543c, 0, 1.05, 0, 8)], x, z, { solid: .2 }); const l = new THREE.Mesh(merge([sph(.3, 0xffd479, 0, 0, 0, 1, 1.2, 1), cyl(.16, .16, .08, 0x3a2416, 0, .35, 0)]), glowM); l.position.set(x, heightAt(x, z) + 2.35, z); scene.add(l); }
       bunting(-10, 46, 11, 47, 3);
       for (const [x, z] of [[40, -2], [52, 8], [50, -8], [36, 6]]) mangoTree(x, z);
-      for (let i = 0; i < 5; i++) addFish('archer', LAGOON.x + Math.sin(i * 1.3) * 8, LAGOON.z + Math.cos(i * 1.3) * 8, 7);
-      for (let i = 0; i < 4; i++) addFish('archer', -20 + i * 13, 16 - i * 7, 6);
-      for (const [x, z] of [[-6, 46], [8, 30], [-44, 8], [-54, 14], [50, 0], [-36, -42], [34, -48]]) addCritter('crabe', x, z);
       croc = makeCroc(); croc.group.position.set(0, Math.max(heightAt(0, -57), .2), -57); scene.add(croc.group); addCollider(0, -58, 2); addCollider(0, -55, 1.4); addCollider(0, -60.6, 1.5);
       tooth = badTooth(); tooth.position.set(.34, -.14, 1.9); croc.group.userData.jaw.add(tooth);
       movers.push((dt, t) => {
         croc.pose(dt); shake = Math.max(0, shake - dt); croc.body.rotation.z = shake > 0 ? Math.sin(shake * 30) * .08 : 0;
         croc.group.userData.jaw.rotation.x = -.34 - (shake > 0 ? .2 : Math.max(0, Math.sin(t * .7)) * .07);
-        tooth.visible = !(G.qi > 7); tooth.scale.setScalar(1 + Math.sin(t * 5) * .12);
+        tooth.visible = !(G.qi > 4); tooth.scale.setScalar(1 + Math.sin(t * 5) * .12);
       });
       addNpc('honu', { name: 'Grand-mère Honu', role: 'La tortue qui se souvient de tout', make: turtle, x: 6, z: 33, top: 2.1, pitch: .65,
         svg: faceSvg('#cfeadf', '<ellipse cx="30" cy="36" rx="20" ry="19" fill="#9cc078"/><circle cx="23" cy="29" r="7" fill="none" stroke="#6a432c" stroke-width="2"/><circle cx="37" cy="29" r="7" fill="none" stroke="#6a432c" stroke-width="2"/><path d="M30 29h0" stroke="#6a432c"/><path d="M23 44q7 6 14 0" stroke="#4a5a32" stroke-width="2" fill="none"/><circle cx="44" cy="15" r="6" fill="#ff9ab8"/><circle cx="44" cy="15" r="2.4" fill="#ffd24a"/>'),
@@ -4001,34 +4006,24 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
     },
     onCollect(k) { if (k === 'perle') toast('🦪 Elle luit doucement…'); },
     quests: [
-      { g: 'honu', t: 'Le goûter de Grand-mère', need: { crabe: 4 }, hint: 'Les crabes trottent sur les îlots de boue.',
-        intro: ['Quatre crabes des vases. Pas des pinçus de la mer, hein : des vrais, bien boueux.', 'Ils courent de travers. Visez à côté, ça marche une fois sur deux.'], done: ['Croc, croc. Voilà qui réveille la mémoire.', 'Allez donc voir Kiko, sur les vasières à l’ouest. Il sait tout ce qui se passe au ras du sol.'] },
-      { g: 'kiko', t: 'La course de boue', type: 'race', rings: RACE, rival: { name: 'Kiko', make: skipper, speed: 8.3, hop: true }, how: 'Glisse sur la boue et bats Kiko !',
-        intro: ['Des infos ? Chez moi, ça se gagne à la course.', 'Tour des vasières, puis la digue jusqu’au village. Sur le ventre, c’est permis !'], done: ['Splotch ! Bien joué.', 'La nuit où tout s’est éteint, j’ai vu le Professeur Nasique noter quelque chose. Allez lui demander.'] },
-      { g: 'nasique', t: 'Les mangues du professeur', need: { mangue: 3 }, hint: 'Elles sont tout en haut : appelle Ui.',
-        setup() { clearItems('mangue'); [[40, -2], [52, 8], [50, -8]].slice(G.bag.mangue || 0).forEach(([x, z]) => addItem('mangue', x, z + 1.7, { by: 'ui', y: heightAt(x, z) + 3.3 })); },
-        intro: ['Mon rapport ? Il est dans ma tête, et ma tête ne fonctionne qu’à la mangue.', 'Trois, bien mûres. Je grimperais bien, mais… le nez gêne.'], done: ['Excellent ! Conclusion : sans coquillages chanteurs, les lucioles perdent le rythme.', 'Honu sait où ils dorment.'] },
-      { g: 'honu', t: 'Les coquillages qui chantent', need: { coquillage: 3 }, hint: 'Cachés sous la boue : Aty a le meilleur flair.',
-        setup() { clearItems('coquillage'); [[-9, 33], [44, 13], [-42, -50]].slice(G.bag.coquillage || 0).forEach(([x, z]) => addItem('coquillage', x, z, { by: 'aty' })); },
-        intro: ['Les coquillages chanteurs ! Je les avais oubliés… ça m’arrive tous les cinquante ans.', 'Il y en a un près d’ici, un chez les manguiers, un près des gongs.'], done: ['Écoutez-les fredonner. Portez la chanson au Professeur.'] },
-      { g: 'nasique', t: 'Les lanternes vivantes', need: { luciole: 8 }, hint: 'Saute pour attraper les plus hautes. Elles volettent près du bois aux lucioles.', tod: .82,
-        setup() { clearItems('luciole'); [[36, -48], [42, -54], [33, -57], [44, -46], [29, -50], [40, -61], [20, -54], [46, -38], [39, -28], [10, -55]].slice(G.bag.luciole || 0).forEach(([x, z], i) => addItem('luciole', x, z, { fly: true, auto: true, r: 2.1, y: Math.max(heightAt(x, z), 0) + .9 + (i % 3) * .25 })); },
-        intro: ['La nuit tombe. Avec la chanson, les lucioles égarées vont se montrer.', 'Attrapez-en huit dans le bois, au nord-est. Tout doux : on ne les écrase pas.'], done: ['Huit ! Elles clignotent… en morse ? Elles disent « gong ».', 'Kiko garde les gongs de roseaux. Enfin, il dort dessus.'] },
-      { g: 'kiko', t: 'Les gongs de roseaux', type: 'simon', rounds: [3, 4, 5], how: 'Écoute les gongs puis touche-les dans le même ordre', tod: .72,
-        stones: { at: [-38, -46], r: 5, n: 5, colors: [0xffd24a, 0xff8a70, 0x7fd6e8, 0x9be27e, 0xc9a2ff], notes: [262, 294, 330, 392, 440], make: gong },
-        intro: ['Les gongs de l’îlot, au nord-ouest, appellent la marée. Faut juste jouer le bon air.', 'Ils le connaissent. Toi, écoute bien.'], done: ['DONG ! Ça, c’est de la musique de boue ! Grand-mère Honu a sûrement senti trembler sa carapace.'] },
-      { g: 'honu', t: 'Les perles de lune', need: { perle: 3, archer: 2 }, hint: 'Plonge dans le lagon, tout au nord. Le croco ne mord pas.', tod: .5,
-        setup() { clearItems('perle'); [[-6, -88], [7, -93], [0, -99]].slice(G.bag.perle || 0).forEach(([x, z]) => addItem('perle', x, z, { float: true, auto: true, r: 2.2, y: -4.2 })); },
-        intro: ['J’ai senti les gongs. La mer écoute, mais il lui faut un chemin.', 'Trois perles de lune au fond du lagon, et deux poissons-archers pour notre dîner. Au nord, passé Monsieur Croque.'], done: ['Elles brillent comme autrefois. Mais le chenal est bouché par ce douillet de Croque…', 'Il a une dent qui lui fait mal. Allez l’aider, il n’osera jamais demander.'] },
-      { g: 'croque', t: 'La dent de Monsieur Croque', type: 'hop', at: { x: 0, z: -50.5, r: 3.6 }, label: '🦷 Tirer la dent', how: 'Devant sa gueule, tire quand le bouton devient vert',
-        hop: { text: 'Accroche-toi à la dent ! Tire quand Croque dit « vas-y ».', btn: 'Tire !', n: 5, yes: ['Ça bouge !', 'Aïe ! Encore !', 'Ouille… continue', 'Presque !', 'PLOP !'], effect(n) { shake = .7; SFX.pop(); if (n === 5) { const p = croc.group.position; for (let i = 0; i < 40; i++) emit(p.x, p.y + 2, p.z + 4, { spread: 1, vr: 5, vy: 5, g: 8, life: 1.4, size: .22, color: 0xffffff }); } } },
-        intro: ['Une dent ? Quelle dent ? Je n’ai mal nulle… AÏE.', 'Bon. Tirez. Mais seulement quand je dis « vas-y ». Et pas un mot à personne.'], done: ['Oh. Oh ! Plus rien ! Je pourrais chanter !', 'Le chenal est à vous. Ce soir, lâchez les lucioles sur la berge du village.'] },
+      { g: 'honu', t: 'La grande toilette', type: 'jeu', jeu: 'jet', o: { mode: 'carapace' }, how: 'Parle à Grand-mère Honu pour finir sa toilette',
+        intro: ['Trois jours sans marée : je suis couverte de boue, je ne peux plus réfléchir.', 'Toi qui es petite et pleine d’eau… crache-moi un bon jet sur la carapace.'], done: ['Ahhh. Je revois mes souvenirs en couleurs.', 'Allez donc voir Kiko, sur les vasières à l’ouest. Il sait tout ce qui se passe au ras du sol.'] },
+      { g: 'kiko', t: 'Le duel de crachat', type: 'jeu', jeu: 'jet', o: { mode: 'duel' }, how: 'Parle à Kiko pour la revanche',
+        intro: ['Des infos ? Chez moi, ça se gagne au crachat.', 'Noix de coco qui sortent de l’eau : le premier à vingt. Je suis champion depuis mardi.'], done: ['Splotch ! Bien visé.', 'La nuit où tout s’est éteint, j’ai vu le Professeur Nasique noter quelque chose. Allez lui demander.'] },
+      { g: 'nasique', t: 'La pluie de mangues', type: 'jeu', jeu: 'jet', o: { mode: 'mangues' }, how: 'Parle au Professeur pour reprendre la cueillette',
+        intro: ['Mon rapport ? Il est dans ma tête, et ma tête ne fonctionne qu’à la mangue.', 'Décrochez-les d’un jet bien placé. Et évitez les guêpes, par pitié pour mon nez.'], done: ['Excellent ! Conclusion : sans une bonne fête, les lucioles ne reviennent pas.', 'Et Grand-mère prépare justement des gâteaux.'] },
+      { g: 'honu', t: 'La garde des gâteaux', type: 'jeu', jeu: 'jet', o: { mode: 'crabes' }, how: 'Parle à Grand-mère pour défendre les gâteaux', tod: .72,
+        intro: ['Trois gâteaux de lune, pour appeler la marée.', 'Seulement voilà : tous les crabes de la mangrove les ont sentis. Défendez-les !'], done: ['Pas une miette de moins qu’il ne faut.', 'Mais le chenal est bouché par ce douillet de Croque. Il a mal aux dents. Il n’osera jamais demander.'] },
+      { g: 'croque', t: 'Les dents de Monsieur Croque', type: 'jeu', jeu: 'jet', o: { mode: 'dent' }, how: 'Parle à Monsieur Croque pour continuer le brossage',
+        intro: ['Une dent ? Quelle dent ? Je n’ai mal nulle… AÏE.', 'Bon. Des microbes. Plein. Si vous en parlez à quelqu’un, je nie.'], done: ['Oh. Oh ! Plus rien ! Je pourrais chanter !', 'Le chenal est à vous. Le Professeur dit qu’il faut des lumières sur l’eau.'] },
+      { g: 'nasique', t: 'Les lanternes de la marée', type: 'jeu', jeu: 'jet', o: { mode: 'lanternes' }, how: 'Parle au Professeur pour rallumer les lanternes', tod: .84,
+        intro: ['Seizième théorie, la bonne : les lucioles reviennent si sept lanternes brillent ensemble.', 'Elles s’allument à l’eau. Ne me demandez pas pourquoi, j’ai un nez, pas une notice.'], done: ['Regardez-les accourir ! Des milliers !', 'Ce soir, sur la berge du village, lâchez-les avec Grand-mère.'] },
       { g: 'honu', t: 'La marée de lumières', type: 'finale', at: { x: 0, z: 24, r: 8 }, label: '✨ Lâcher les lucioles', how: 'Sur la berge nord du village, lâche les lucioles avec Aty et Ui' }
     ],
     finale: {
       title: 'La marée est revenue', end: 'La mer remonte jusqu’à la rivière, les lucioles dansent, et Monsieur Croque sourit de toutes ses dents (moins une).',
       spin: 0, dist: 11, high: 5.2, look: .8, seat: 3.2,
-      lines: [[null, 'La nuit tombe. Aty, Ui et toi ouvrez le panier à lucioles.'], ['Ui', 'Allez, les petites. Rentrez chez vous.'], [null, 'Une lumière. Puis dix. Puis mille.'], ['Grand-mère Honu', 'Les perles, maintenant. Posez-les sur l’eau.'], ['Aty', 'Regarde… l’eau monte ! Elle brille !'], ['Monsieur Croque', 'Plus mal aux dents, et la mer au ventre. Quelle belle soirée.'], ['Kotaro', 'J’en avais gardé une dans mon chapeau. …Bon. Vas-y, petite.'], [null, 'Toute la mangrove scintille. La rivière magique a retrouvé sa mer.']],
+      lines: [[null, 'La nuit tombe. Aty, Ui et toi ouvrez le panier à lucioles.'], ['Ui', 'Allez, les petites. Rentrez chez vous.'], [null, 'Une lumière. Puis dix. Puis mille.'], ['Grand-mère Honu', 'Maintenant, les lanternes. Posez-les sur l’eau.'], ['Aty', 'Regarde… l’eau monte ! Elle brille !'], ['Monsieur Croque', 'Plus mal aux dents, et la mer au ventre. Quelle belle soirée.'], ['Kotaro', 'J’en avais gardé une dans mon chapeau. …Bon. Vas-y, petite.'], [null, 'Toute la mangrove scintille. La rivière magique a retrouvé sa mer.']],
       start(c) {
         G.todGoal = .86; tide = 0; c.props = []; c.lights = 0;
         const h = turtle(); h.group.position.set(4, floorY(4, 20), 20); h.group.rotation.y = -.7; scene.add(h.group); c.h = h; c.props.push(h.group);
@@ -4146,6 +4141,7 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
   let sky3 = null;
 
   WORLDS.ciel = {
+    sheep,
     icon: '☁️', name: 'Les Îles du Ciel', short: 'Îles du Ciel', chapter: 'L’étoile tombée',
     blurb: 'Une toute petite étoile est tombée dans la rivière. Avec Aty et Ui, monte sur le plus gros nuage et ramène-la chez elle.',
     center: { x: 0, z: -55 }, bounds: 108, start: { x: 2, z: 15, yaw: Math.PI }, tod: .63, dirt: 0xc8a878, spray: 0xffffff, fog: .0038, waterSound: .1,
@@ -4231,7 +4227,6 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
       [0xff8f8f, 0xffc978, 0xfff29a, 0xa8e8a0, 0x9fd4ff, 0xc8b0ff].forEach((c, i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(46 - i * 1.1, .55, 6, 80, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .42, depthWrite: false })); m.position.set(12, -12, -150); fxScene.add(m); });
       /* le sommet : un cercle de pierres levées */
       for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + .35; if (Math.cos(a) > .8) continue; const x = TOP[0] + Math.sin(a) * 11.5, z = TOP[1] + Math.cos(a) * 11.5; put([sph(.8, 0x8f86b4, 0, 1.2, 0, .9, 2.1, .7, 10, 8)], x, z, { ry: a, solid: .8 }); const s = new THREE.Mesh(merge([star(.34, 0xfff2a8, .08)]), glowM); s.position.set(x, heightAt(x, z) + 3.4, z); s.rotation.y = a + Math.PI; scene.add(s); }
-      for (let i = 0; i < 5; i++) addFish('volant', POND[0], POND[1], 5.5);
       /* les habitants */
       const [tx, tz] = tsukiSpot();
       addNpc('tsuki', { name: 'Tsuki', role: 'La petite étoile', make: starCritter, x: tx, z: tz, keepY: true, fixed: false, top: 1.3, pitch: 2,
@@ -4263,26 +4258,18 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
     },
     onCollect(k) { if (k === 'voile') toast('🪁 Le moulin en sera ravi !'); },
     quests: [
-      { g: 'tsuki', t: 'Le premier courant d’air', type: 'reach', at: { x: 56, z: -18, r: 9 }, how: 'Entre dans le courant d’air à l’est et touche « S’envoler »',
-        intro: ['Ici, on ne nage pas d’une île à l’autre : on s’envole.', 'Entre dans un cercle de vent et laisse-toi porter. Essayons jusqu’au moulin !'], done: ['Waouh, tu voles mieux que moi ! Enfin… mieux que moi en ce moment.', 'Sur les prés, à l’ouest, un berger pourra nous aider.'] },
-      { g: 'nimbus', t: 'Les moutons-nuages', type: 'herd', pen: PEN, animal: sheep, flock: [[-48, -8], [-66, -7], [-49, -27], [-70, -20], [-57, -2]], how: 'Approche les moutons : ils te suivent. Ramène-les dans l’enclos',
-        intro: ['Mes cinq moutons se sont éparpillés. Ramène-les à l’enclos, à l’ouest du pré.', 'Marche près d’eux, ils te suivront.'], done: ['Cinq ! Ou six ? Non, cinq. Merci.', 'Pour monter à l’observatoire, il faut que le moulin tourne. Et il a perdu ses voiles…'] },
-      { g: 'nimbus', t: 'Les voiles du moulin', need: { voile: 3 }, hint: 'Saute sur les nuages moelleux près du moulin : ils rebondissent !',
-        setup() { clearItems('voile'); [[47, -26], [62, -28], [63, -14]].slice(G.bag.voile || 0).forEach(([x, z]) => addItem('voile', x, z, { float: true, auto: true, r: 2.4, y: heightAt(x, z) + 6 })); },
-        intro: ['Trois voiles se sont accrochées au-dessus du moulin, bien haut.', 'Les nuages moelleux font rebondir. Saute dessus !'], done: ['Le moulin tourne ! Le vent monte jusqu’à l’observatoire.', 'Attention à un matou tout noir là-bas. Il lorgne votre amie.'] },
-      { g: 'kotaro', t: 'La course arc-en-ciel', type: 'race', rings: RACE, rival: { name: 'Kotaro', look: KOTARO_LOOK, speed: 7.2 }, how: 'Depuis l’observatoire : joystick à fond, saute et maintiens Sauter pour planer',
-        intro: ['Votre étoile ferait une lampe magnifique. Si je gagne, je la garde une nuit.', 'Rendez-vous à l’observatoire, premier anneau au bord. On plane jusqu’en bas !'], done: ['…J’ai fermé les yeux tout du long.', 'Gardez-la. De toute façon elle m’empêcherait de dormir. La Chouette vous attend là-haut.'] },
-      { g: 'chouette', t: 'Le dîner de la Chouette', need: { volant: 3 }, hint: 'Les poissons volants sautent dans la mare de la première île.',
-        intro: ['Hou-hou. Une étoile égarée. Cela se soigne, mais pas le ventre vide.', 'Trois poissons volants de la mare, en bas. Planer, c’est permis.'], done: ['Délicieux. Maintenant je réfléchis.', 'Voilà : Tsuki a oublié sa chanson. Les cloches du vent la connaissent.'] },
-      { g: 'chouette', t: 'Les cloches du vent', type: 'simon', rounds: [3, 4, 5], how: 'Écoute les cloches puis touche-les dans le même ordre', tod: .72,
-        stones: { at: [12, -68], r: 4.6, n: 5, colors: [0xffd24a, 0xff9ab8, 0x8fe6ff, 0xa8f0a0, 0xc9a2ff], notes: [523, 587, 659, 784, 880], make: c => { const g = new THREE.Group(); g.add(solidMesh([cyl(.07, .07, 2.2, 0xf2dfb4, -.6, 1.1, 0, 8), cyl(.05, .05, .7, 0xf2dfb4, -.3, 2.15, 0, 8, 0, 0, Math.PI / 2)]), new THREE.Mesh(merge([pc(new THREE.ConeGeometry(.55, .9, 18, 1, true), c, 0, 1.55, 0), pc(new THREE.TorusGeometry(.55, .08, 6, 22), c, 0, 1.1, 0, 1, 1, 1, Math.PI / 2), sph(.16, c, 0, .95, 0)]), glowM)); return g; } },
-        intro: ['Les cloches, ici, sur la terrasse. Écoute-les jusqu’au bout.', 'Si tu te trompes, on recommence. Les étoiles ont tout leur temps. Enfin, presque.'], done: ['La voilà, sa chanson ! Tsuki, tu t’en souviens ?'] },
-      { g: 'tsuki', t: 'La poussière d’étoile', need: { poussiere: 5 }, hint: 'Trois sont enfouies (Aty), deux pendent aux arbres de cristal (Ui).',
-        setup() { clearItems('poussiere'); [[-36, -84, 'aty'], [46, -76, 'aty'], [8, 17, 'aty'], [-52, -5, 'ui'], [52, -11, 'ui']].slice(G.bag.poussiere || 0).forEach(([x, z, by]) => addItem('poussiere', x, by === 'ui' ? z + 1.6 : z, by === 'ui' ? { by, y: heightAt(x, z) + 3 } : { by })); },
-        intro: ['Je m’en souviens ! Mais je n’ai plus assez de lumière pour monter.', 'En tombant, j’en ai semé partout : sur les petits îlots, et dans les arbres de cristal.'], done: ['Regardez, je brille ! Rendez-vous au sommet, tout là-haut.', 'La Chouette sait comment me lancer.'] },
-      { g: 'chouette', t: 'Le grand souffle', type: 'hop', at: { x: 0, z: -117, r: 5 }, label: '🌬️ Souffler tous ensemble', how: 'Au sommet, souffle quand le bouton devient vert',
-        hop: { text: 'Avec Aty et Ui : soufflez tous ensemble sous Tsuki !', btn: 'Souffle !', n: 5, yes: ['Elle décolle !', 'Plus haut !', 'Ensemble !', 'Encore un !', 'Ça y est !'], effect() { SFX.pop(); for (let i = 0; i < 50; i++) emit(0, 19 + rr(0, 3), -127, { spread: 2, vr: 2, vy: 6, life: 1.8, size: .2, color: pick([0xfff2a8, 0xbfe8ff, 0xffffff]) }); } },
-        intro: ['Hou. Le sommet, par le dernier courant d’air de l’observatoire.', 'Là-haut, soufflez tous les trois en même temps, cinq fois. Au bon moment !'], done: ['Elle flotte ! Il ne reste plus qu’à lui dire au revoir.'] },
+      { g: 'tsuki', t: 'Les premières ailes', type: 'jeu', jeu: 'vol', o: { mode: 'anneaux' }, how: 'Parle à Tsuki pour revoler',
+        intro: ['Ici, on ne nage pas d’une île à l’autre : on vole.', 'Je vous prête un peu de ma lumière. Vos capes feront le reste. Suivez les anneaux !'], done: ['Waouh, vous volez mieux que moi ! Enfin… mieux que moi en ce moment.', 'Sur les prés, à l’ouest, un berger pourra nous aider.'] },
+      { g: 'nimbus', t: 'Les moutons-nuages', type: 'jeu', jeu: 'vol', o: { mode: 'moutons' }, how: 'Parle à Nimbus pour rassembler le troupeau',
+        intro: ['Mes huit moutons se sont envolés un peu partout.', 'Touchez-les en volant, ils vous suivront. Ramenez-les-moi par le grand anneau.'], done: ['Huit ! Ou neuf ? Non, huit. Merci.', 'La Chouette, à l’observatoire, n’a plus de facteur. Elle aura besoin de vous.'] },
+      { g: 'chouette', t: 'La poste du ciel', type: 'jeu', jeu: 'vol', o: { mode: 'poste' }, how: 'Parle à la Chouette pour reprendre la tournée', tod: .66,
+        intro: ['Hou-hou. Six lettres pour demander à chaque île : « Avez-vous perdu une étoile ? »', 'Portez-les vite. Et gare aux nuages d’orage, ils lisent le courrier des autres.'], done: ['Réponses reçues : personne. C’est donc qu’elle vient de plus haut.', 'Ah, et un matou tout noir a répondu qu’il voulait une lampe…'] },
+      { g: 'kotaro', t: 'La course des vents', type: 'jeu', jeu: 'vol', o: { mode: 'course' }, how: 'Parle à Kotaro pour la revanche',
+        intro: ['Votre étoile ferait une lampe magnifique. Si je gagne, je la garde une nuit.', 'Course en vol, tout autour du ciel. J’ai une cape, moi aussi. Enfin, une nappe.'], done: ['…J’ai fermé les yeux tout du long.', 'Gardez-la. De toute façon elle m’empêcherait de dormir.'] },
+      { g: 'tsuki', t: 'La pluie d’étoiles', type: 'jeu', jeu: 'vol', o: { mode: 'etoiles' }, how: 'Parle à Tsuki pour chasser les étoiles filantes', tod: .88,
+        intro: ['Je n’ai plus assez de lumière pour monter chez moi.', 'Mais ce soir mes cousines filent dans tous les sens. Chacune m’en prêtera un peu !'], done: ['Regardez, je brille !', 'La Chouette sait dessiner le chemin du retour.'] },
+      { g: 'chouette', t: 'La constellation à dessiner', type: 'jeu', jeu: 'vol', o: { mode: 'constellation' }, how: 'Parle à la Chouette pour redessiner l’étoile', tod: .9,
+        intro: ['Hou. Pour rentrer, une étoile doit reconnaître sa maison.', 'Dessinez-la dans le ciel, avec un fil d’or. D’un seul coup d’aile.'], done: ['Magnifique. Elle l’a reconnue.', 'Rendez-vous au sommet, par le dernier courant d’air de l’observatoire.'] },
       { g: 'tsuki', t: 'La constellation', type: 'finale', at: { x: 0, z: -119, r: 7 }, label: '🌟 Dire au revoir à Tsuki', how: 'Au sommet, dis au revoir à Tsuki avec Aty et Ui' }
     ],
     finale: {
@@ -4527,6 +4514,1032 @@ const KOTARO_LOOK = { fur: 0x3d332d, cream: 0xd9c5a2, paw: 0x241c18, scale: 1.1 
       for (const o of rocks) { o.m.position.y = o.y + Math.sin(t * .6 + o.i) * .8; o.m.rotation.y += dt * .08; }
     });
   });
+}
+
+/* ===== Les jeux : un genre par monde =====
+   neige : la descente (piste) et l'arène (boules de neige, pingouins)
+   mangrove : le jet d'eau (on touche pour viser)
+   ciel : le vol
+   Une quête de type 'jeu' donne { jeu, o } ; le cadre ci-dessous fait le reste. */
+const JEUX = {};
+let JEU = null;
+
+/* ---------- l'écran de jeu ---------- */
+document.head.appendChild(document.createElement('style')).textContent = `
+#jeu{position:fixed;inset:0;z-index:40;touch-action:none;-webkit-user-select:none;user-select:none}
+#jeu.hidden,#jeu .hidden{display:none}
+#jeuTop{position:absolute;left:50%;top:calc(var(--st) + 10px);transform:translateX(-50%);width:min(92%,420px);padding:8px 14px 10px;text-align:center;pointer-events:none}
+#jeuTop b{display:block;color:var(--gold);font-size:13px;font-weight:600}
+#jeuTop span{font-size:17px;font-weight:600;white-space:pre-line}
+#jeuBar{height:7px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:6px}
+#jeuBar s{display:block;height:100%;background:linear-gradient(90deg,#8fe3ff,#ffe27a)}
+#jeuMsg{position:absolute;left:8px;right:8px;top:27%;text-align:center;font-size:27px;font-weight:700;color:#fff6d8;text-shadow:0 2px 0 #3a2a12,0 0 18px rgba(0,0,0,.65);pointer-events:none;opacity:0;transition:opacity .2s}
+#jeuMsg.on{opacity:1}
+#jeuNeige{position:absolute;left:0;right:0;bottom:0;height:42%;pointer-events:none;opacity:.12;background:radial-gradient(60% 45% at 15% 100%,#fff 60%,transparent),radial-gradient(55% 55% at 55% 104%,#eef6ff 60%,transparent),radial-gradient(60% 48% at 90% 100%,#fff 60%,transparent),linear-gradient(transparent 30%,rgba(255,255,255,.75))}
+#jeuAct{position:absolute;right:calc(var(--sr,0px) + 20px);bottom:calc(var(--sb) + 28px);width:112px;height:112px;border-radius:50%;border:4px solid #fff3c4;background:radial-gradient(circle at 35% 30%,#ffe9a0,#f0a233);color:#4a2a0a;font:700 21px Fredoka,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.4)}
+#jeuAct:active,#jeuAct.on{transform:scale(.92)}
+#jeuQuit{position:absolute;left:calc(var(--sl,0px) + 10px);bottom:calc(var(--sb) + 10px);opacity:.85;font-size:13px}
+#jeuCard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,380px);padding:18px 18px 14px;text-align:center}
+#jeuCard h3{color:var(--gold);font-size:21px;margin-bottom:8px}
+#jeuCard p{font-size:15px;line-height:1.45;margin-bottom:12px;white-space:pre-line}
+#jeuCard button{margin:4px}
+#jeuCard p.savais{font-size:13px;opacity:.85}
+#jeuStick{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.14);pointer-events:none}
+#jeuStick i{position:absolute;left:34px;top:34px;width:44px;height:44px;border-radius:50%;background:rgba(255,245,220,.9)}
+#jeuArrow{position:absolute;left:0;top:0;width:34px;height:34px;pointer-events:none;font-size:30px;line-height:34px;text-align:center;color:#ffe27a;text-shadow:0 0 8px #000}`;
+const jeuEl = document.createElement('div'); jeuEl.id = 'jeu'; jeuEl.className = 'hidden';
+jeuEl.innerHTML = '<div id="jeuTop" class="card"><b></b><span></span><div id="jeuBar"><s></s></div></div><div id="jeuArrow" class="hidden">➤</div><div id="jeuMsg"></div><div id="jeuStick" class="hidden"><i></i></div><button id="jeuAct" class="hidden" type="button"></button><button id="jeuQuit" class="pill" type="button">✕ Quitter</button><div id="jeuCard" class="card hidden"></div>';
+document.body.appendChild(jeuEl);
+const jq = s => jeuEl.querySelector(s);
+
+/* clavier */
+const jKeys = new Set();
+addEventListener('keydown', e => { if (!JEU) return; jKeys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat && (e.code === 'Space' || e.code === 'KeyE')) e.preventDefault(); });
+addEventListener('keyup', e => jKeys.delete(e.code));
+const keyAxis = (plus, minus) => (plus.some(k => jKeys.has(k)) ? 1 : 0) - (minus.some(k => jKeys.has(k)) ? 1 : 0);
+const keyX = () => keyAxis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
+const keyY = () => keyAxis(['ArrowUp', 'KeyW', 'KeyZ'], ['ArrowDown', 'KeyS']);
+
+/* manche qui apparaît sous le doigt */
+function makeStick() {
+  let id = null, ox = 0, oy = 0;
+  const v = { x: 0, y: 0 }, el_ = jq('#jeuStick'), knob = el_.firstElementChild;
+  const reset = () => { id = null; v.x = v.y = 0; el_.classList.add('hidden'); };
+  return {
+    v, reset,
+    ptr(type, x, y, pid) {
+      if (type === 'down' && id === null) { id = pid; ox = x; oy = y; el_.style.left = x + 'px'; el_.style.top = y + 'px'; el_.classList.remove('hidden'); knob.style.transform = ''; }
+      else if (pid !== id) return;
+      else if (type === 'move') { let dx = x - ox, dy = y - oy; const d = Math.hypot(dx, dy), m = 52; if (d > m) { dx *= m / d; dy *= m / d; } v.x = dx / m; v.y = -dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+      else if (type === 'up') reset();
+    },
+    get() { return { x: clamp(v.x + keyX(), -1, 1), y: clamp(v.y + keyY(), -1, 1) }; }
+  };
+}
+
+for (const [ev, type] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up']]) jeuEl.addEventListener(ev, e => {
+  if (!JEU || e.target.closest('button,#jeuCard')) return;
+  e.preventDefault(); if (type === 'down') { SFX.start(); try { jeuEl.setPointerCapture(e.pointerId); } catch (x) { } }
+  if (JEU.state === 'play') JEU.ptr?.(type, e.clientX, e.clientY, e.pointerId);
+});
+jeuEl.addEventListener('contextmenu', e => e.preventDefault());
+jq('#jeuAct').addEventListener('pointerdown', e => { e.preventDefault(); jeuAction(); });
+jq('#jeuQuit').onclick = () => quitJeu();
+
+function jeuCard(title, text, buttons, savais) {
+  const c = jq('#jeuCard'); c.textContent = ''; el('h3', title, '', c); el('p', text, '', c);
+  if (savais) el('p', '💡 Le savais-tu ? ' + pick(SAVAIS[W.id]), 'savais', c);
+  for (const [label, fn, main] of buttons) { const b = el('button', label, main ? 'big' : 'pill', c); b.onclick = fn; }
+  c.classList.remove('hidden');
+}
+const hideCard = () => jq('#jeuCard').classList.add('hidden');
+let msgT = 0, hudKey = '';
+function jeuMsg(text, t = 1.3) { const m = jq('#jeuMsg'); m.textContent = text; m.classList.add('on'); msgT = t; }
+/* compteur en haut : texte et jauge de 0 à 1 */
+function jeuHud(text, k) {
+  const key = text + '|' + Math.round((k ?? -1) * 100); if (key === hudKey) return; hudKey = key;
+  jq('#jeuTop span').textContent = text; jq('#jeuBar').classList.toggle('hidden', k === undefined); if (k !== undefined) jq('#jeuBar s').style.width = clamp(k, 0, 1) * 100 + '%';
+}
+function jeuButton(label) { const b = jq('#jeuAct'); b.textContent = label || ''; b.classList.toggle('hidden', !label); }
+function jeuAction() {
+  if (!JEU || JEU.state !== 'play') return;
+  const b = jq('#jeuAct'); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 110);
+  JEU.act?.();
+}
+/* flèche vers le prochain but, quand il sort de l'écran */
+const arrowP = new THREE.Vector3();
+function jeuArrow(target) {
+  const a = jq('#jeuArrow'); let show = false;
+  if (target && JEU.state === 'play') {
+    camera.updateMatrixWorld(); arrowP.copy(target).project(camera);
+    const behind = arrowP.z > 1, x = arrowP.x * (behind ? -1 : 1), y = arrowP.y * (behind ? -1 : 1);
+    if (behind || Math.abs(x) > .85 || Math.abs(y) > .75) { show = true; const g = Math.atan2(y, x); a.style.transform = `translate(${innerWidth / 2 + Math.cos(g) * innerWidth * .4 - 17}px,${innerHeight / 2 - Math.sin(g) * innerHeight * .3 - 17}px) rotate(${-g}rad)`; }
+  }
+  a.classList.toggle('hidden', !show);
+}
+
+/* ---------- lancer, finir, quitter ---------- */
+function startJeu(q, replay, skipIntro) {
+  if (G.cine || !JEUX[q.jeu]) return;
+  if (UI.talkingTo) closeDialog(); if (!$('panel').classList.contains('hidden')) closePanel();
+  input.clear(); Object.assign(player, { speed: 0, slideT: 0, rest: false, lunge: 0, fly: null }); stopEating(); lockMark.visible = false;
+  const home = { pos: player.pos.clone(), yaw: player.yaw, tod: G.todGoal, mode: player.mode };
+  G.cine = { type: 'jeu', home };
+  $('hud').classList.add('hidden'); $('joy').classList.add('hidden'); $('prompt').classList.add('hidden'); $('arrow').style.display = 'none';
+  jKeys.clear(); hudKey = ''; msgT = 0; jq('#jeuMsg').classList.remove('on'); jeuEl.classList.remove('hidden'); jq('#jeuTop b').textContent = q.t;
+  JEU = { q, replay, state: 'intro', t: 0, root: new THREE.Group(), stick: makeStick() };
+  JEU.stick.reset(); scene.add(JEU.root);
+  if (q.tod !== undefined) { G.tod = G.todGoal = q.tod; }
+  jeuButton(null); jeuHud('', undefined);
+  JEUX[q.jeu](JEU, q.o || {});
+  const go = () => { hideCard(); JEU.state = 'play'; jKeys.clear(); SFX.quest(); };
+  if (skipIntro) go(); else jeuCard(q.t, JEU.help, [['C’est parti !', go, 1], ['Plus tard', quitJeu]]);
+  jeuCamera(.016, true);
+}
+function finJeu(win, text) {
+  if (!JEU || JEU.state !== 'play') return; JEU.state = 'end'; JEU.stick.reset(); jeuButton(null); jq('#jeuArrow').classList.add('hidden');
+  const { q, replay } = JEU;
+  if (win) { SFX.win(); jeuCard('Bravo !', text, [['Continuer', () => { quitJeu(); if (!replay) questDone(); }, 1]], true); }
+  else { SFX.bad(); jeuCard('Presque !', text, [['↻ Réessayer', () => { quitJeu(); startJeu(q, replay, true); }, 1], ['Plus tard', quitJeu]]); }
+}
+function quitJeu() {
+  if (!JEU) return; const h = G.cine.home, J = JEU;
+  J.stop?.(); J.root.removeFromParent(); JEU = null; G.cine = null; jeuEl.classList.add('hidden'); hideCard();
+  $('hud').classList.remove('hidden'); if (MOBILE) $('joy').classList.remove('hidden');
+  player.pos.copy(h.pos); player.yaw = h.yaw; player.mode = h.mode === 'under' ? 'surface' : h.mode; player.speed = 0; player.vy = 0;
+  const g = player.otter.group; g.position.copy(player.pos); g.rotation.set(0, h.yaw, 0); player.otter.body.rotation.set(0, 0, 0);
+  G.todGoal = h.tod; if (h.tod !== null) G.tod = h.tod;
+  for (const c of comps) { resetComp(c); c.o.group.rotation.set(0, player.yaw, 0); c.o.body.rotation.set(0, 0, 0); c.o.group.position.copy(c.pos); }
+  cam.yaw = player.yaw + Math.PI; cam.pitch = .28; camTarget.copy(player.pos); updateCamera(.016, 0, true); refreshQuest(); save();
+}
+function updateJeu(dt, time) {
+  const J = JEU; if (!J) return;
+  if (J.state === 'play') J.t += dt;
+  if ((msgT -= dt) <= 0) jq('#jeuMsg').classList.remove('on');
+  J.update(dt, time);
+}
+function jeuCamera(dt, snap) {
+  if (!JEU) return;
+  JEU.camera(camPos, camTarget);
+  const fov = camera.aspect < .8 ? (JEU.fov || 66) : 52; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (snap) { camera.position.copy(camPos); JEU.look = camTarget.clone(); }
+  else { camera.position.lerp(camPos, 1 - Math.exp(-(JEU.follow || 8) * dt)); JEU.look.lerp(camTarget, 1 - Math.exp(-(JEU.follow || 8) * dt)); }
+  camera.lookAt(JEU.look); camera.updateMatrixWorld();
+}
+
+/* ---------- petits outils ---------- */
+const jMesh = (parts, mat = feltM, cast = true) => solidMesh(parts, mat, cast);
+/* place une loutre du jeu et l'anime */
+function pose3(o, x, y, z, yaw, pitch, state, dt, roll = 0) {
+  o.group.position.set(x, y, z); o.group.rotation.set(0, yaw, 0); o.body.rotation.x = pitch; o.pose(dt, { ...state, roll });
+}
+const burst = (p, n, color, o = {}) => { for (let i = 0; i < n; i++) emit(p.x, p.y, p.z, { spread: 1, vr: 5, vy: 3, g: 8, life: .9, size: .22, color, ...o }); };
+
+/* ============================================================
+   LA DESCENTE (neige) : on glisse, on vise une voie, on saute
+   o.mode : flocons | course | castors | avalanche
+   ============================================================ */
+JEUX.piste = (J, o) => {
+  const mode = o.mode, L = { flocons: 380, course: 420, castors: 470, avalanche: 450 }[mode];
+  const O = { x: 900, y: 92, z: 0 }, W2 = 7.5, SL = .16;
+  const cx = s => O.x + 9 * Math.sin(s * .021) + 4 * Math.sin(s * .047 + 1);
+  const bank = u => { const a = Math.abs(u); return a < W2 ? 0 : a < 15 ? (a - W2) ** 2 * .09 : 5.06 - (a - 15) * .75; };
+  const gy = s => O.y - s * SL;
+  const at = (s, u, h = 0) => new THREE.Vector3(cx(s) + u, gy(s) + bank(u) + h, O.z - s);
+  /* le couloir de neige */
+  {
+    const us = [-46, -30, -15, -13, -11, -9, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 9, 11, 13, 15, 30, 46], pos = [], colr = [], idx = [], c = new THREE.Color();
+    const S0 = -40, S1 = L + 130, ST = 2.5, NS = Math.ceil((S1 - S0) / ST) + 1;
+    for (let i = 0; i < NS; i++) {
+      const s = S0 + i * ST;
+      for (const u of us) {
+        const p = at(s, u); pos.push(p.x, p.y, p.z);
+        const a = Math.abs(u); c.set(a < W2 ? 0xf4f9ff : a <= 15 ? 0xdbe8fa : 0xb4c8ea);
+        if (a < W2 && (Math.floor(s / 5) & 1)) c.multiplyScalar(.93);
+        if (a === 7.5) c.set(0x8fc4f0);
+        colr.push(c.r, c.g, c.b);
+      }
+    }
+    const n = us.length;
+    for (let i = 0; i < NS - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + n; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.receiveShadow = true; J.root.add(m);
+  }
+  const r = rng(mode.length * 31 + 7);
+  /* sapins, fanions de départ et d'arrivée */
+  {
+    const list = [];
+    for (let s = -30; s < L + 110; s += 3.4) for (const side of [-1, 1]) { const u = side * (11 + r() * 16), p = at(s + r() * 3, u, -.2); list.push({ x: p.x, y: p.y, z: p.z, ry: r() * TAU, s: .7 + r() * .7 }); }
+    for (const m of scatter(WORLDS.neige.fir(true), feltM, list, { cast: false, chunk: 80 })) J.root.add(m);
+    for (const s of [0, L]) {
+      const a = at(s, -W2), b = at(s, W2), P = [limb(a.x, a.y - .3, a.z, a.x, a.y + 5, a.z, .22, .18, 0x7a5338), limb(b.x, b.y - .3, b.z, b.x, b.y + 5, b.z, .22, .18, 0x7a5338)];
+      for (let i = 0; i < 15; i++) P.push(pc(new THREE.ConeGeometry(.45, .9, 4), [0xe2574c, 0xf2b63d, 0x4aa3a0][i % 3], lerp(a.x, b.x, (i + .5) / 15), lerp(a.y, b.y, (i + .5) / 15) + 4.4, a.z, 1, 1, .2, Math.PI));
+      P.push(boxg(b.x - a.x, .14, .14, 0xf2dfb4, (a.x + b.x) / 2, a.y + 4.9, a.z));
+      J.root.add(jMesh(P));
+    }
+  }
+  /* obstacles, flocons, petits castors */
+  const obst = [], flakes = [], kids = [];
+  const rockG = merge([sph(.95, 0x7f8aa6, 0, .45, 0, 1.2, .8, 1, 10, 8), sph(.7, 0xf6faff, 0, .95, 0, 1.3, .45, 1.1, 10, 8)]);
+  const logG = merge([cyl(.42, .42, 4.4, 0x8a5a34, 0, .45, 0, 10, 0, 0, Math.PI / 2), cyl(.3, .3, 4.45, 0xc9995e, 0, .45, 0, 10, 0, 0, Math.PI / 2), sph(.34, 0xf6faff, 0, .86, 0, 6, .5, 1.1, 10, 8)]);
+  const manG = merge([sph(.85, 0xf6faff, 0, .7, 0), sph(.6, 0xf6faff, 0, 1.75, 0), pc(new THREE.ConeGeometry(.12, .55, 8), 0xf08a35, 0, 1.75, .75, 1, 1, 1, Math.PI / 2), sph(.08, 0x20160f, -.2, 1.95, .52), sph(.08, 0x20160f, .2, 1.95, .52), cyl(.3, .3, .5, 0x35506b, 0, 2.45, 0), cyl(.55, .55, .07, 0x35506b, 0, 2.2, 0), pc(new THREE.TorusGeometry(.55, .13, 8, 20), 0xd94f43, 0, 1.3, 0, 1, 1, 1, Math.PI / 2)]);
+  const lanes = [-4.8, 0, 4.8];
+  const addObst = (s, u, kind) => {
+    const m = new THREE.Mesh(kind === 'log' ? logG : kind === 'man' ? manG : rockG, feltM); m.castShadow = true; m.position.copy(at(s, u)); J.root.add(m);
+    obst.push({ s, u, kind, m, w: kind === 'log' ? 2.5 : 1.2, hit: false });
+  };
+  const flakeG = merge([0, 1, 2].map(i => pc(new THREE.BoxGeometry(1.1, .14, .14), 0xffffff, 0, 0, 0, 1, 1, 1, 0, 0, i * Math.PI / 3)).concat(sph(.2, 0xfff2a8, 0, 0, 0)));
+  const addFlake = (s, u) => { const m = new THREE.Mesh(flakeG, glowM); m.position.copy(at(s, u, 1.1)); J.root.add(m); flakes.push({ s, u, m, got: false }); };
+  let prevFree = 1;
+  for (let s = 45; s < L - 20; s += 15) {
+    let free = r() * 3 | 0; if (Math.abs(free - prevFree) > 1) free = 1; prevFree = free;
+    const lane = r() * 3 | 0, k = r();
+    if (s > 60 && k < .2) addObst(s + 6, lanes[free] * .4, 'log');
+    else for (let i = 0; i < 3; i++) if (i !== free && r() < (mode === 'avalanche' ? .72 : .6)) addObst(s + 6 + r() * 3, lanes[i] + (r() - .5), r() < .3 ? 'man' : 'rock');
+    for (let i = 0; i < 4; i++) addFlake(s - 3 + i * 2.6, lanes[free] + (lanes[lane] - lanes[free]) * 0);
+  }
+  const NEED = 35;
+  if (mode === 'castors') for (let i = 0; i < 5; i++) {
+    const k = new Otter({ species: 'beaver', fur: 0x9a6438, cream: 0xeacb98, paw: 0x64432f, scale: .6 }); J.root.add(k.group);
+    kids.push({ k, s: 75 + i * 80, u: lanes[(i * 2 + 1) % 3], got: false, lost: false });
+  }
+  /* les personnages */
+  let ko = null; const foe = { s: 0, u: 3.5, v: 0 };
+  if (mode === 'course') { ko = new Otter(KOTARO_LOOK); J.root.add(ko.group); }
+  let wall = null;
+  if (mode === 'avalanche') {
+    const P = []; for (let i = 0; i < 46; i++) { const u = -13 + (i % 16) * 1.75 + r(), h = (i / 16 | 0) * 1.5; P.push(sph(1.2 + r() * 1.1, i % 3 ? 0xf6faff : 0xd5e6fa, u, h + r(), r() * 2 - 1, 1, 1, 1, 10, 8)); }
+    wall = jMesh(P, feltM, false); J.root.add(wall);
+    /* la neige qui remonte sur l'écran quand elle se rapproche */
+    const veil = document.createElement('div'); veil.id = 'jeuNeige'; jeuEl.prepend(veil); J.stop = () => veil.remove();
+  }
+  const P = { s: 0, u: 0, tu: 0, h: 0, vy: 0, v: 12, inv: 0, got: 0, gap: 24, n: 0 };
+  let px = null, pid = null;
+  J.fov = 68; J.follow = 9;
+  J.help = 'Glisse ton doigt à gauche et à droite pour te diriger.\nTouche « Sauter » pour passer les troncs.\n' + ({
+    flocons: `Attrape ${NEED} flocons avant l’arrivée.`, course: 'Arrive en bas avant Kotaro. Les flocons te font aller plus vite.',
+    castors: 'Récupère au moins 4 petits castors sur la pente.', avalanche: 'Ne te cogne pas : l’avalanche est derrière toi !'
+  })[mode];
+  jeuButton('Sauter');
+  J.act = () => { if (P.h <= .01) { P.vy = 8.6; SFX.squeak(1.3); } };
+  J.ptr = (type, x, y, id) => {
+    if (type === 'down') { pid = id; px = x; }
+    else if (id !== pid) return;
+    else if (type === 'move') { P.tu = clamp(P.tu + (x - px) * 19 / Math.min(innerWidth, 520), -8.4, 8.4); px = x; }
+    else pid = null;
+  };
+  J.input = P;
+  J.obst = obst; J.flakes = flakes; J.kids = kids;
+  J.update = (dt, time) => {
+    const play = J.state === 'play';
+    if (play) {
+      P.tu = clamp(P.tu + keyX() * 15 * dt, -8.4, 8.4);
+      if (keyY() > 0) J.act();
+      const max = 20.5 + (mode === 'course' ? Math.min(3, P.n * .12) : 0);
+      P.v = damp(P.v, max, .8, dt); P.s += P.v * dt; P.inv -= dt;
+    } else if (J.state === 'end') { P.v = damp(P.v, 0, 1.5, dt); P.s += P.v * dt; }
+    const u0 = P.u; P.u = damp(P.u, P.tu, 9, dt);
+    P.vy -= 24 * dt; P.h = Math.max(0, P.h + P.vy * dt); if (P.h <= 0) P.vy = 0;
+    const lean = (P.u - u0) / Math.max(dt, .001);
+    const head = s => Math.atan2(cx(s + 2) - cx(s - 2), -4);
+    const me = at(P.s, P.u, P.h);
+    player.pos.copy(me);
+    pose3(player.otter, me.x, me.y, me.z, head(P.s) - clamp(lean * .045, -.5, .5), P.h > .05 ? -.1 - P.vy * .02 : .16, { slide: true, speed: P.v }, dt, P.inv > .5 ? (P.inv - .5) * 10 : 0);
+    comps.forEach((c, i) => { const s = P.s - 4.5 - i, u = clamp(P.u * .6 + (i ? -3.2 : 3.2), -9, 9), p = at(s, u); c.pos.copy(p); pose3(c.o, p.x, p.y, p.z, head(s), .16, { slide: true, speed: P.v }, dt); });
+    if (play && P.h < .1 && Math.random() < dt * 60) emit(me.x + rr(-.6, .6), me.y + .1, me.z + 1, { vr: 2, vy: 1.6, g: 5, life: .7, size: .35, color: 0xffffff, alpha: .6 });
+    for (const q of obst) {
+      if (!play || q.hit || Math.abs(q.s - P.s) > 1.1 || Math.abs(q.u - P.u) > q.w || (q.kind === 'log' && P.h > .75) || (q.kind !== 'log' && P.h > 2)) continue;
+      q.hit = true; if (P.inv > 0) continue;
+      P.v = 7.5; P.inv = 1.2; SFX.bad(); burst(me, 30, 0xffffff, { size: .35 }); jeuMsg(pick(['Ouf !', 'Boum !', 'Aïe aïe !']), .8);
+      if (q.kind !== 'log') q.m.visible = false;
+    }
+    for (const f of flakes) {
+      if (f.got) continue; f.m.rotation.y = time * 2.5 + f.s;
+      if (play && Math.abs(f.s - P.s) < 1.4 && Math.abs(f.u - P.u) < 1.7 && P.h < 2.4) { f.got = true; f.m.visible = false; P.n++; SFX.coin(P.n % 6); burst(f.m.position, 6, 0xfff2a8, { g: 3, size: .14 }); }
+    }
+    for (const q of kids) {
+      if (q.got) continue;
+      const p = at(q.s, q.u); pose3(q.k, p.x, p.y, p.z, 0, 0, { upright: true }, dt);
+      if (!q.lost && Math.random() < dt * 8) emit(p.x, p.y + 2, p.z, { spread: .8, vy: 1, life: .8, size: .18, color: 0xffd479 });
+      if (play && Math.abs(q.s - P.s) < 1.8 && Math.abs(q.u - P.u) < 2.3) { q.got = true; q.k.group.visible = false; P.got++; SFX.peep(); jeuMsg('🦫 Je te tiens !', 1); }
+      else if (play && !q.lost && P.s > q.s + 2) { q.lost = true; jeuMsg('Oh, raté un petit !', 1); }
+    }
+    if (ko) {
+      if (play) { foe.v = 19.4 + Math.sin(J.t * .7) * 1.2 + (foe.s < P.s - 18 ? 2.2 : foe.s > P.s + 22 ? -2 : 0); foe.s += foe.v * dt; }
+      const s = Math.max(0, foe.s), u = 3.5 * Math.cos(s * .06), p = at(s, u);
+      pose3(ko.group ? ko : ko, p.x, p.y, p.z, head(s), .16, { slide: play, speed: foe.v, upright: !play }, dt);
+    }
+    if (wall) {
+      if (play) { P.gap = Math.min(27, P.gap + (P.v - 18.6) * dt); jq('#jeuNeige').style.opacity = clamp((22 - P.gap) / 16, .12, 1); }
+      const s = P.s - P.gap, p = at(s, 0); wall.position.set(p.x, p.y - .5 + Math.sin(time * 11) * .2, p.z); wall.rotation.x = Math.sin(time * 6) * .06;
+      if (play) for (let i = 0; i < 3; i++) emit(p.x + rr(-12, 12), p.y + rr(1, 6), p.z - 1, { vr: 4, vy: 3, g: 6, life: .9, size: .9, color: 0xffffff, alpha: .5 });
+    }
+    if (!play) return;
+    const k = P.s / L;
+    if (mode === 'flocons') jeuHud(`❄️ ${P.n}/${NEED}`, k);
+    else if (mode === 'castors') jeuHud(`🦫 ${P.got}/5`, k);
+    else if (mode === 'course') jeuHud(P.s >= foe.s ? '🥇 Tu es devant !' : `😼 Kotaro a ${Math.round(foe.s - P.s)} pas d’avance`, k);
+    else {
+      jeuHud(P.gap < 11 ? '⚠️ L’avalanche est tout près !' : '🏔️ Fonce !', k);
+      if (P.gap < 2.5) return finJeu(false, 'L’avalanche t’a rattrapée. Évite les rochers pour garder ta vitesse.');
+    }
+    if (ko && foe.s >= L && P.s < L) return finJeu(false, 'Kotaro est arrivé avant toi. Ramasse des flocons pour accélérer.');
+    if (P.s >= L) {
+      if (mode === 'flocons') finJeu(P.n >= NEED, P.n >= NEED ? `${P.n} flocons ! Quelle descente.` : `${P.n} flocons sur ${NEED}. Encore une fois !`);
+      else if (mode === 'castors') finJeu(P.got >= 4, P.got >= 4 ? `${P.got} petits castors au chaud contre toi.` : `Seulement ${P.got}. Il en faut 4 !`);
+      else finJeu(true, mode === 'course' ? 'Kotaro est arrivé… deuxième.' : 'Tu as semé l’avalanche !');
+    }
+  };
+  J.camera = (pos, look) => {
+    const back = wall ? 13 : 9.5, s = P.s;
+    pos.set(cx(s - back) + P.u * .7, gy(s - back) + (wall ? 7.5 : 5.4) + bank(P.u) * .7, O.z - s + back);
+    look.set(cx(s + 9) + P.u * .75, gy(s + 9) + .6 + P.h * .3, O.z - s - 9);
+  };
+};
+
+/* ============================================================
+   L'ARÈNE (neige) : rouler des boules de neige, ou les lancer
+   o.mode : bonhomme | bataille
+   ============================================================ */
+JEUX.arene = (J, o) => {
+  const C = new THREE.Vector3(900, 30, 320), R0 = 17, battle = o.mode === 'bataille', r = rng(12);
+  {
+    J.root.add(jMesh([cyl(R0 + 2, R0 - 3, 5, 0xeef5ff, C.x, C.y - 2.5, C.z, 48), cyl(60, 40, 2, 0xc4d6f2, C.x, C.y - 6, C.z, 40)], feltM, false));
+    const walls = []; for (let i = 0; i < 44; i++) { const a = i / 44 * TAU; walls.push(sph(1.3, i % 2 ? 0xf6faff : 0xdce9fb, C.x + Math.cos(a) * (R0 + 1), C.y + .1, C.z + Math.sin(a) * (R0 + 1), 1.2, .7, 1.1, 10, 8)); }
+    J.root.add(jMesh(walls, feltM, false));
+    const list = []; for (let i = 0; i < 110; i++) { const a = r() * TAU, d = R0 + 6 + r() * 26; if (Math.sin(a) > .75 && d < R0 + 22) continue; list.push({ x: C.x + Math.cos(a) * d, y: C.y - 5.2, z: C.z + Math.sin(a) * d, ry: r() * TAU, s: .9 + r() * .9 }); }
+    for (const m of scatter(WORLDS.neige.fir(true), feltM, list, { cast: false, chunk: 90 })) J.root.add(m);
+  }
+  const me = new THREE.Vector3(C.x, C.y, C.z + 8); let yaw = Math.PI, speed = 0;
+  const move = (dt, lock) => {
+    const s = lock ? { x: 0, y: 0 } : J.stick.get(); let m = Math.min(1, Math.hypot(s.x, s.y)); if (m < .12) m = 0;
+    speed = damp(speed, m * 9.5, 9, dt);
+    if (m) yaw += angDiff(yaw, Math.atan2(s.x, -s.y)) * Math.min(1, dt * 11);
+    me.x += Math.sin(yaw) * speed * dt; me.z += Math.cos(yaw) * speed * dt;
+    const dx = me.x - C.x, dz = me.z - C.z, d = Math.hypot(dx, dz); if (d > R0 - 1) { me.x = C.x + dx / d * (R0 - 1); me.z = C.z + dz / d * (R0 - 1); }
+  };
+  const draw = (dt, extra = {}) => {
+    player.pos.copy(me); pose3(player.otter, me.x, me.y, me.z, yaw, 0, { speed, ...extra }, dt);
+    comps.forEach((c, i) => { const s = i ? -1 : 1, x = C.x + s * (R0 - 3.5), z = C.z + 7; c.pos.set(x, C.y, z); pose3(c.o, x, C.y, z, Math.atan2(me.x - x, me.z - z), 0, { upright: true }, dt); });
+  };
+  J.ptr = (type, x, y, id) => J.stick.ptr(type, x, y, id);
+  J.me = me; J.C = C; J.fov = 66; J.follow = 6;
+  J.camera = (pos, look) => { const p = camera.aspect < .8; pos.set(C.x + (me.x - C.x) * .6, C.y + (p ? 20 : 16), C.z + (me.z - C.z) * .45 + (p ? 20 : 16)); look.set(C.x + (me.x - C.x) * .65, C.y, C.z + (me.z - C.z) * .45 - 1); };
+
+  if (!battle) {
+    /* ----- le bonhomme de neige géant ----- */
+    const SPOT = new THREE.Vector3(C.x, C.y, C.z - 7), need = [2.0, 1.45, 1.0], names = ['le ventre', 'le buste', 'la tête'];
+    const geo = new THREE.IcosahedronGeometry(1, 3);
+    { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + (noise(p.getX(i) * 4 + p.getZ(i) * 3, p.getY(i) * 4) - .5) * .12; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } }
+    const ballG = paint(geo, 0xf8fbff, (c, x, y, z) => { if (noise(x * 3, z * 3 + y * 2) > .62) c.set(0xc8dcf5); });
+    ballG.computeVertexNormals();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, .16, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffd479 })); ring.rotation.x = Math.PI / 2; ring.position.copy(SPOT).y += .15; J.root.add(ring);
+    const puddles = [[-8, 1], [7.5, -1], [0, 9]].map(([x, z]) => { const p = new THREE.Vector3(C.x + x, C.y + .05, C.z + z); J.root.add(jMesh([cyl(2.2, 2.2, .1, 0x7fd0e8, p.x, p.y, p.z, 28), pc(new THREE.TorusGeometry(2.25, .25, 6, 28), 0x8d8a92, p.x, p.y, p.z, 1, 1, 1, Math.PI / 2)], feltM, false)); return p; });
+    let ball = null, br = .5, step = 0, stackY = 0, warn = 0, vx = 0, vz = 0;
+    const newBall = () => { ball = new THREE.Mesh(ballG, feltM); ball.castShadow = true; br = .5; const a = r() * Math.PI; ball.position.set(C.x + Math.cos(a) * 9, C.y + br, C.z + 3 + Math.sin(a) * 6); ball.scale.setScalar(br); J.root.add(ball); vx = vz = 0; };
+    newBall();
+    J.help = 'Pose ton doigt et glisse pour courir.\nPousse la boule : plus elle roule, plus elle grossit.\nAmène-la dans le cercle doré. Les sources chaudes la font fondre !';
+    J.ball = () => ball; J.spot = SPOT; J.need = () => need[step]; J.radius = () => br;
+    J.update = (dt, time) => {
+      const play = J.state === 'play'; warn -= dt;
+      move(dt, !play);
+      if (play && ball) {
+        const p = ball.position; let dx = p.x - me.x, dz = p.z - me.z; const d = Math.hypot(dx, dz) || 1e-3, min = br + .9;
+        if (d < min) { const push = min - d; p.x += dx / d * push; p.z += dz / d * push; vx = dx / d * speed * .5; vz = dz / d * speed * .5; }
+        const ox = p.x, oz = p.z; p.x += vx * dt; p.z += vz * dt; vx *= Math.exp(-4 * dt); vz *= Math.exp(-4 * dt);
+        const rx = p.x - C.x, rz = p.z - C.z, dd = Math.hypot(rx, rz); if (dd > R0 - br - .4) { p.x = C.x + rx / dd * (R0 - br - .4); p.z = C.z + rz / dd * (R0 - br - .4); }
+        const moved = Math.min(.4, Math.hypot(p.x - (J.lx ?? ox), p.z - (J.lz ?? oz)));
+        if (moved > .002) { ball.rotateOnWorldAxis(V1.set(p.z - (J.lz ?? oz), 0, -(p.x - (J.lx ?? ox))).normalize(), moved / br); br = Math.min(2.5, br + moved * .034); if (Math.random() < dt * 14) emit(p.x, C.y + .2, p.z, { spread: br, vy: 1, life: .6, size: .25, color: 0xffffff, alpha: .6 }); }
+        if (puddles.some(q => Math.hypot(p.x - q.x, p.z - q.z) < 2.2)) { br = Math.max(.5, br - dt * .7); emit(p.x, C.y + .3, p.z, { spread: br, vy: 1.6, life: 1, size: .6, color: 0xffffff, alpha: .35 }); if (warn <= 0) { warn = 2; jeuMsg('♨️ Ça fond !'); } }
+        J.lx = p.x; J.lz = p.z; ball.scale.setScalar(br); p.y = C.y + br * .92;
+        if (Math.hypot(p.x - SPOT.x, p.z - SPOT.z) < 2.2) {
+          if (br >= need[step] - .03) {
+            const s = need[step]; stackY += step ? s * .85 : s * .9; const m = ball; m.scale.setScalar(s); m.position.set(SPOT.x, SPOT.y + stackY, SPOT.z); stackY += s * .75; step++; ball = null; J.lx = J.lz = undefined; SFX.win(); burst(m.position, 40, 0xffffff, { size: .3 });
+            if (step < 3) { jeuMsg(['Le ventre est posé !', 'Maintenant, la tête !'][step - 1], 1.6); newBall(); }
+            else {
+              const y = m.position.y, z = SPOT.z, x = SPOT.x;
+              J.root.add(jMesh([pc(new THREE.ConeGeometry(.2, 1, 8), 0xf08a35, x, y, z + 1.3, 1, 1, 1, Math.PI / 2), sph(.13, 0x20160f, x - .35, y + .35, z + .88), sph(.13, 0x20160f, x + .35, y + .35, z + .88), cyl(.55, .55, .8, 0x35506b, x, y + 1.25, z), cyl(.95, .95, .12, 0x35506b, x, y + .85, z), pc(new THREE.TorusGeometry(.95, .22, 8, 22), 0xd94f43, x, y - .8, z, 1, 1, 1, Math.PI / 2)]));
+              finJeu(true, 'Le plus beau bonhomme de neige de la montagne !');
+            }
+          } else if (warn <= 0) { warn = 2.2; jeuMsg(`Trop petite pour ${names[step]} !`); }
+        }
+        if (ball) { const k = (br - .5) / (need[step] - .5); jeuHud(`⛄ ${names[step][0].toUpperCase() + names[step].slice(1)}${k >= 1 ? ' : prête, au cercle !' : ''}`, k); }
+      }
+      draw(dt);
+    };
+  } else {
+    /* ----- la bataille contre les pingouins ----- */
+    const GOAL = 12;
+    const pingouin = () => {
+      const g = new THREE.Group(), P = [sph(.7, 0x232c44, 0, .95, 0, .95, 1.3, .9, 16, 12), sph(.55, 0xfbfdff, 0, .85, .25, .85, 1.25, .75, 14, 10), sph(.5, 0x232c44, 0, 2.0, .05), sph(.2, 0xfbfdff, -.16, 2.05, .4), sph(.2, 0xfbfdff, .16, 2.05, .4), sph(.08, 0x17110c, -.15, 2.07, .58), sph(.08, 0x17110c, .15, 2.07, .58), pc(new THREE.ConeGeometry(.15, .42, 8), 0xf59a2a, 0, 1.9, .65, 1, .8, 1, Math.PI / 2), sph(.25, 0xf59a2a, -.3, .08, .3, 1, .3, 1.4), sph(.25, 0xf59a2a, .3, .08, .3, 1, .3, 1.4)];
+      for (const s of [-1, 1]) P.push(sph(.4, 0x232c44, s * .7, 1.1, 0, .25, 1.2, .7, 10, 8, 0, 0, s * .35));
+      P.push(pc(new THREE.TorusGeometry(.45, .11, 8, 20), [0xe2574c, 0x4aa3a0, 0xf2b63d][r() * 3 | 0], 0, 1.62, .03, 1, 1, 1, Math.PI / 2));
+      g.add(jMesh(P)); return g;
+    };
+    const posts = [[-9, -6], [-3, -10], [4, -9], [10, -5], [-12, 2], [12, 2], [0, -3], [-6, 0], [7, 1]].map(([x, z]) => {
+      const p = new THREE.Vector3(C.x + x, C.y, C.z + z);
+      J.root.add(jMesh([sph(1, 0xf4f9ff, p.x, p.y + .4, p.z + .9, 1.5, .85, .6, 12, 8), sph(.7, 0xdce9fb, p.x - 1.1, p.y + .2, p.z + 1, 1, .8, .8), sph(.7, 0xdce9fb, p.x + 1.1, p.y + .2, p.z + 1, 1, .8, .8)], feltM, false));
+      return { p, busy: false };
+    });
+    const peng = [0, 1, 2, 3, 4].map(i => { const g = pingouin(); g.visible = false; J.root.add(g); return { g, post: null, t: i * .7 + .4, up: 0, threw: false, hit: 0 }; });
+    const balls = [], ballG = new THREE.IcosahedronGeometry(.42, 1), white = new THREE.MeshLambertMaterial({ color: 0xffffff }), blue = new THREE.MeshLambertMaterial({ color: 0xbfe0ff, emissive: 0x2a5a8a });
+    const marks = [];
+    let score = 0, lives = 5, cool = 0, inv = 0;
+    const lob = (from, to, T, mine) => {
+      const m = new THREE.Mesh(ballG, mine ? white : blue); m.position.copy(from); J.root.add(m);
+      const b = { m, mine, T, t: 0, from: from.clone(), to: to.clone() }; balls.push(b);
+      if (!mine) { const mk = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 28), new THREE.MeshBasicMaterial({ color: 0xff4f4f, transparent: true, opacity: .85, side: THREE.DoubleSide })); mk.rotation.x = -Math.PI / 2; mk.position.set(to.x, C.y + .12, to.z); J.root.add(mk); b.mk = mk; }
+    };
+    J.help = `Pose ton doigt et glisse pour courir.\nTouche « Lancer » pour viser le pingouin le plus proche.\nQuitte les cercles rouges ! Touche ${GOAL} pingouins.`;
+    jeuButton('Lancer');
+    J.act = () => {
+      if (cool > 0) return; cool = .42;
+      let best = null, bd = 1e9;
+      for (const q of peng) { if (!q.g.visible || q.hit > 0 || q.up < .35) continue; const dx = q.g.position.x - me.x, dz = q.g.position.z - me.z, d = Math.hypot(dx, dz) + Math.abs(angDiff(yaw, Math.atan2(dx, dz))) * 2; if (d < bd) { bd = d; best = q; } }
+      const to = best ? V1.copy(best.g.position).setY(C.y + 1.4) : V1.set(me.x + Math.sin(yaw) * 10, C.y, me.z + Math.cos(yaw) * 10);
+      if (best) yaw = Math.atan2(to.x - me.x, to.z - me.z);
+      lob(V2.copy(me).setY(C.y + 1.3), to, clamp(Math.hypot(to.x - me.x, to.z - me.z) / 26, .25, .8), true); SFX.pop();
+    };
+    J.peng = peng; J.balls = balls;
+    J.update = (dt, time) => {
+      const play = J.state === 'play'; cool -= dt; inv -= dt;
+      move(dt, !play);
+      if (play && (jKeys.has('Space') || jKeys.has('KeyE'))) J.act();
+      for (const q of peng) {
+        if (!play) continue;
+        if (!q.post) { if ((q.t -= dt) <= 0) { const free = posts.filter(p => !p.busy && Math.hypot(p.p.x - me.x, p.p.z - me.z) > 4.5); if (free.length) { q.post = pick(free); q.post.busy = true; q.t = 0; q.up = 0; q.threw = false; q.hit = 0; q.g.visible = true; q.g.position.copy(q.post.p); } } continue; }
+        q.t += dt;
+        if (q.hit > 0) { q.hit -= dt; q.g.rotation.y += dt * 16; q.up = Math.max(0, q.up - dt * 2.5); }
+        else {
+          q.g.rotation.y = Math.atan2(me.x - q.g.position.x, me.z - q.g.position.z);
+          q.up = q.t < 3.1 ? Math.min(1, q.up + dt * 3) : Math.max(0, q.up - dt * 3);
+          const when = score > 5 ? .8 : 1.15;
+          if (!q.threw && q.t > when) { q.threw = true; const lead = score > 6 ? speed * .45 : 0; lob(V1.copy(q.g.position).setY(C.y + 2.2), V2.set(me.x + Math.sin(yaw) * lead, C.y + .4, me.z + Math.cos(yaw) * lead), 1.35, false); SFX.chirp(); }
+        }
+        q.g.position.y = C.y - 1.7 * (1 - q.up);
+        if (q.up <= 0 && (q.t > 3.1 || q.hit <= 0 && q.t > 1)) { if (q.t > 3.1 || q.g.rotation.y) { q.g.visible = false; q.post.busy = false; q.post = null; q.t = .5 + r() * 1.2; } }
+      }
+      for (let i = balls.length - 1; i >= 0; i--) {
+        const b = balls[i]; b.t += dt; const k = b.t / b.T;
+        b.m.position.lerpVectors(b.from, b.to, k).y += Math.sin(Math.min(1, k) * Math.PI) * (b.mine ? 1 : 4.5);
+        if (b.mk) b.mk.scale.setScalar(1.35 - .35 * k);
+        let done = k >= 1;
+        if (b.mine) for (const q of peng) { if (q.g.visible && q.hit <= 0 && q.up > .3 && b.m.position.distanceTo(V1.copy(q.g.position).setY(q.g.position.y + 1.3)) < 1.45) { q.hit = .7; q.t = 3.2; score++; SFX.coin(score % 6); SFX.squeak(1.6); burst(b.m.position, 24, 0xffffff, { size: .3 }); done = true; break; } }
+        else if (done && play && inv <= 0 && Math.hypot(b.to.x - me.x, b.to.z - me.z) < 1.35) { lives--; inv = 1; SFX.bad(); jeuMsg('Plouf, en pleine truffe !', .9); burst(V1.copy(me).setY(C.y + 1), 26, 0xffffff, { size: .35 }); }
+        if (done) { if (k >= 1) burst(b.m.position, 8, 0xffffff, { size: .25 }); b.m.removeFromParent(); b.mk?.removeFromParent(); balls.splice(i, 1); }
+      }
+      draw(dt);
+      if (!play) return;
+      jeuHud(`🐧 ${score}/${GOAL}   ${'❤️'.repeat(Math.max(0, lives))}`, score / GOAL);
+      if (score >= GOAL) finJeu(true, 'Les pingouins lèvent la nageoire : ils se rendent !');
+      else if (lives <= 0) finJeu(false, 'Trop de boules de neige ! Bouge dès qu’un cercle rouge apparaît.');
+    };
+  }
+};
+
+/* ============================================================
+   LE JET D'EAU (mangrove) : on touche l'écran, la loutre crache
+   o.mode : carapace | duel | mangues | crabes | dent | lanternes
+   ============================================================ */
+JEUX.jet = (J, o) => {
+  const mode = o.mode, B = new THREE.Vector3(0, 0, -84), r = rng(mode.length * 17 + 3);
+  const targets = [], drops = [], ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), aim = new THREE.Vector3(), mouth = new THREE.Vector3();
+  const dropG = new THREE.SphereGeometry(.2, 8, 6), dropM = new THREE.MeshBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: .92 });
+  let held = null, cool = 0, water = 1, yaw = Math.PI, shot = 0;
+  const api = { score: 0, fail: 0 };
+  /* une cible : { m, r, c?: centre relatif, on(), alive } */
+  const add = (m, rad, on, up = 0) => { const t = { m, r: rad, on, up, alive: true, last: new THREE.Vector3(), vel: new THREE.Vector3(), pos: new THREE.Vector3() }; t.pos.copy(m.position).y += up; t.last.copy(t.pos); targets.push(t); if (!m.parent) J.root.add(m); return t; };
+  const kill = t => { t.alive = false; const i = targets.indexOf(t); if (i >= 0) targets.splice(i, 1); };
+  const world = (t, out) => { t.m.getWorldPosition(out); out.y += t.up; return out; };
+  const aimAt = (sx, sy) => {
+    ndc.set(sx / innerWidth * 2 - 1, 1 - sy / innerHeight * 2); ray.setFromCamera(ndc, camera);
+    let best = null, bd = 1e9;
+    for (const t of targets) { if (t.shield?.()) continue; world(t, V1); const d = ray.ray.distanceToPoint(V1) / (t.r * 1.35 + .25); if (d < 1 && d < bd) { bd = d; best = t; } }
+    if (best) { world(best, aim); const T = aim.distanceTo(mouth) / 34; aim.addScaledVector(best.vel, T); return; }
+    const o_ = ray.ray.origin, d = ray.ray.direction; let k = 30;
+    if (d.y < -.01) k = Math.min(k, -o_.y / d.y);
+    aim.copy(o_).addScaledVector(d, k);
+  };
+  const spit = () => {
+    const T = clamp(aim.distanceTo(mouth) / 34, .12, .8), G0 = 9;
+    const m = new THREE.Mesh(dropG, dropM); m.position.copy(mouth); J.root.add(m);
+    const v = aim.clone().sub(mouth).divideScalar(T); v.y += G0 * T / 2;
+    drops.push({ m, v, t: 0, max: T + .3, g: G0 }); if (shot++ % 3 === 0) SFX.paddle();
+  };
+  J.ptr = (type, x, y, id) => {
+    if (type === 'down' && !held) held = { id, x, y };
+    else if (held?.id === id) { if (type === 'move') { held.x = x; held.y = y; } else if (type === 'up') held = null; }
+  };
+  J.tap = (x, y) => { held = x === null ? null : { id: -1, x, y }; };
+  J.targets = targets; J.screen = t => { world(t, V1).project(camera); return [(V1.x + 1) / 2 * innerWidth, (1 - V1.y) / 2 * innerHeight]; };
+  J.fov = 68; J.follow = 5;
+  J.camera = (pos, look) => { const p = camera.aspect < .8; pos.set(B.x, p ? 7 : 5.6, B.z + (p ? 9.5 : 7.5)); look.set(B.x, p ? 1.6 : 1.4, B.z - 13); };
+  /* un radeau sous la loutre */
+  { const P = []; for (let i = 0; i < 7; i++) P.push(cyl(.34, .34, 3.4, i % 2 ? 0xa8743f : 0x8a5a34, B.x - 2 + i * .66, -.08, B.z, 9, Math.PI / 2)); J.root.add(jMesh(P)); }
+
+  const G_ = {};
+  G_.carapace = () => {
+    const h = WORLDS.mangrove.turtle(); h.group.scale.setScalar(3.1); h.group.position.set(0, -.9, -100.5); h.group.rotation.y = Math.PI / 2; J.root.add(h.group);
+    const center = new THREE.Vector3(0, 1.35, -100.5), N = 16;
+    for (let i = 0; i < N; i++) {
+      const a = -1.05 + (i % 6) * .42 + (r() - .5) * .2, b = .12 + (i / 6 | 0) * .36 + r() * .14;
+      const p = new THREE.Vector3(Math.sin(a) * Math.cos(b) * 4.2, Math.sin(b) * 2.95, Math.cos(a) * Math.cos(b) * 3.95).add(center);
+      const m = jMesh([sph(.6, 0x6a4a2c, 0, 0, 0, 1.2, 1, .7, 10, 8), sph(.34, 0x7a5a36, .5, .18, .1, 1, 1, .7, 8, 6), sph(.28, 0x573a20, -.4, -.3, .1, 1, 1, .7, 8, 6)]); m.position.copy(p); m.lookAt(p.clone().multiplyScalar(2).sub(center));
+      let hp = 5; add(m, .65, t => { hp--; m.scale.multiplyScalar(.86); burst(m.position, 6, 0x7a5a36, { size: .2 }); if (hp <= 0) { m.visible = false; kill(t); api.score++; SFX.coin(api.score % 6); burst(m.position, 14, 0xeafcff, { g: 2, size: .2 }); if (api.score === 8) jeuMsg('« Oh, ça fait du bien… »', 2); } });
+    }
+    J.help = 'Touche l’écran et la loutre crache de l’eau.\nReste appuyée pour arroser.\nEnlève toute la boue de la carapace de Grand-mère !';
+    return dt => { h.pose(dt); jeuHud(`🐢 Boue enlevée ${api.score}/${N}`, api.score / N); if (api.score >= N) finJeu(true, 'La carapace brille comme à ses vingt ans.'); };
+  };
+  G_.duel = () => {
+    const GOAL = 20; let kiko = 0, next = .4, kt = 2.6;
+    const k = WORLDS.mangrove.skipper(); k.group.scale.setScalar(1.7); k.group.position.set(3.6, .1, -86.5); k.group.rotation.y = Math.PI * .9; J.root.add(k.group);
+    const coco = gold => jMesh([sph(.72, gold ? 0xffd23e : 0x8a5a30, 0, 0, 0), pc(new THREE.TorusGeometry(.5, .1, 8, 20), 0xfff6e0, 0, 0, .55), sph(.2, 0xe2574c, 0, 0, .66, 1, 1, .5), sph(.3, 0x4f9a44, 0, .75, 0, 1.6, .25, .8)], gold ? glowM : feltM);
+    J.help = `Touche les noix de coco avant Kiko !\nLes dorées valent 3 points. Premier à ${GOAL}.`;
+    return (dt, time) => {
+      k.pose(dt, { talking: kt < .3 });
+      if ((next -= dt) <= 0 && targets.length < 4) {
+        next = .55 + r() * .5; const gold = r() < .12, m = coco(gold), x = -6 + r() * 12, z = -94 - r() * 9; m.position.set(x, -1, z);
+        const t = add(m, .8, tt => { kill(tt); m.visible = false; api.score += gold ? 3 : 1; SFX.coin(api.score % 6); splash(m.position.x, m.position.z, .8); burst(m.position, 14, gold ? 0xffd23e : 0xfff6e0); });
+        t.age = 0; t.life = gold ? 2.1 : 3; t.y1 = .5 + r() * 2.4; t.gold = gold;
+      }
+      for (const t of [...targets]) { t.age += dt; const up = smooth(0, .35, t.age) * (1 - smooth(t.life - .35, t.life, t.age)); t.m.position.y = lerp(-1, t.y1 + Math.sin(time * 3 + t.m.position.x) * .25, up); t.m.rotation.y = Math.sin(time * 2 + t.m.position.z) * .4; if (t.age > t.life) { t.m.removeFromParent(); kill(t); } }
+      if ((kt -= dt) <= 0) {
+        kt = 2.3 + r() * 1.1; const list = targets.filter(t => t.age > .9 && t.age < t.life - .4);
+        if (list.length) { const t = pick(list); kiko += t.gold ? 3 : 1; const from = V1.copy(k.group.position).setY(1.6); for (let i = 0; i <= 10; i++) emit(lerp(from.x, t.m.position.x, i / 10), lerp(from.y, t.m.position.y, i / 10) + Math.sin(i / 10 * Math.PI), lerp(from.z, t.m.position.z, i / 10), { life: .35, size: .25, color: 0xc9b060 }); splash(t.m.position.x, t.m.position.z, .6); t.m.removeFromParent(); kill(t); jeuMsg('Kiko : « Splotch ! »', .7); }
+      }
+      jeuHud(`🥥 Toi ${api.score}  ·  Kiko ${kiko}`, api.score / GOAL);
+      if (api.score >= GOAL) finJeu(true, '« D’accord, d’accord. Tu craches mieux que moi. »'); else if (kiko >= GOAL) finJeu(false, 'Kiko a gagné. Vise les dorées !');
+    };
+  };
+  G_.mangues = () => {
+    const GOAL = 22, TIME = 45; let left = TIME;
+    J.root.add(jMesh([limb(-8, -2, -99, -7.4, 8.6, -99, .5, .34, 0x7c573c), limb(8, -2, -99, 7.4, 8.6, -99, .5, .34, 0x7c573c), limb(-7.6, 8.3, -99, 7.6, 8.3, -99, .3, .3, 0x7c573c), pompom(-7.4, 9, -99, 2.4, 1.5, 0x3f8a3c, 2, 0), pompom(0, 9.2, -99.6, 3.4, 1.3, 0x57a848, 2, 0), pompom(7.4, 9, -99, 2.4, 1.5, 0x4f9a44, 2, 0)]));
+    const falling = [];
+    const slots = []; for (let i = 0; i < 12; i++) slots.push({ x: -5.6 + (i % 6) * 2.24, len: 1.6 + (i / 6 | 0) * 2.7 + (i % 2) * .7, z: -99 + (i / 6 | 0) * 1.2, wait: 0, t: null, ph: r() * TAU, amp: .16 + r() * .2 });
+    const hang = s => {
+      const g = new THREE.Group(), x = r(), kind = x < .14 ? 'nid' : x < .24 ? 'or' : 'mangue';
+      const body = kind === 'nid' ? jMesh([sph(.6, 0x8a7a5a, 0, 0, 0, 1, 1.25, 1), sph(.18, 0x20160f, 0, -.1, .55), sph(.12, 0xffd23e, .7, .2, .1), sph(.12, 0xffd23e, -.6, -.4, .3)]) : jMesh([sph(.55, kind === 'or' ? 0xfff06a : 0xff9a2a, 0, 0, 0, .9, 1.2, .85), sph(.3, kind === 'or' ? 0xffd23e : 0xff5f3a, .2, .2, .25), sph(.2, 0x4f9a44, 0, .75, 0, 1.6, .25, .8)], kind === 'or' ? glowM : feltM);
+      body.position.y = -s.len; g.add(body, jMesh([cyl(.035, .035, s.len, 0x6f9a4a, 0, -s.len / 2, 0, 5)], feltM, false)); g.position.set(s.x, 8.3, s.z); J.root.add(g);
+      s.g = g; s.kind = kind;
+      s.t = add(body, .62, t => {
+        kill(t); s.t = null; s.wait = 1.1; body.getWorldPosition(V1); g.removeFromParent();
+        if (kind === 'nid') { left -= 4; SFX.bad(); jeuMsg('🐝 Le nid ! −4 s', 1); burst(V1, 30, 0xffd23e, { g: 0, vr: 7, size: .15 }); return; }
+        api.score += kind === 'or' ? 3 : 1; SFX.coin(api.score % 6); burst(V1, 10, 0xffb23a);
+        body.position.copy(V1); body.rotation.set(0, 0, 0); J.root.add(body); falling.push({ m: body, v: 0 });
+      });
+    };
+    slots.forEach(hang);
+    J.help = `Vise les mangues qui se balancent : ${GOAL} en ${TIME} secondes.\nLes dorées valent 3. Ne touche pas les nids de guêpes !`;
+    J.skip = t => slots.some(s => s.t === t && s.kind === 'nid');
+    return (dt, time) => {
+      left -= dt;
+      for (const s of slots) { if (!s.t) { if ((s.wait -= dt) <= 0) hang(s); continue; } s.g.rotation.z = Math.sin(time * 1.7 + s.ph) * s.amp; }
+      for (let i = falling.length - 1; i >= 0; i--) { const f = falling[i]; f.v -= 20 * dt; f.m.position.y += f.v * dt; f.m.rotation.z += dt * 4; if (f.m.position.y < 0) { splash(f.m.position.x, f.m.position.z, .7); f.m.removeFromParent(); falling.splice(i, 1); } }
+      jeuHud(`🥭 ${api.score}/${GOAL}  ·  ⏳ ${Math.ceil(Math.max(0, left))} s`, api.score / GOAL);
+      if (api.score >= GOAL) finJeu(true, 'Une montagne de mangues pour le professeur !'); else if (left <= 0) finJeu(false, `${api.score} mangues sur ${GOAL}. Encore un essai !`);
+    };
+  };
+  G_.crabes = () => {
+    const TOTAL = 22; let spawned = 0, next = 1, cakes = 3;
+    const crab = big => {
+      const s = big ? 1.5 : 1, c = big ? 0xb8321f : 0xe2572f, P = [sph(.6, c, 0, .5, 0, 1.4, .7, 1), sph(.13, 0xffffff, -.25, 1.05, .35), sph(.13, 0xffffff, .25, 1.05, .35), sph(.07, 0x17110c, -.25, 1.07, .47), sph(.07, 0x17110c, .25, 1.07, .47), limb(-.25, .6, .35, -.25, 1, .35, .05, .05, c), limb(.25, .6, .35, .25, 1, .35, .05, .05, c)];
+      for (const k of [-1, 1]) { P.push(sph(.3, c, k * 1.05, .7, .45, 1.1, .9, .8)); for (let i = 0; i < 3; i++) P.push(limb(k * .6, .45, -.3 + i * .3, k * 1.25, .02, -.45 + i * .4, .09, .05, c)); }
+      const m = jMesh(P); m.scale.setScalar(s); return m;
+    };
+    const table = jMesh([cyl(1.5, 1.6, .5, 0xa8743f, 0, .1, -89.6, 24)]); J.root.add(table);
+    const cakeM = [-.8, 0, .8].map(x => { const m = jMesh([cyl(.36, .36, .4, 0xf2c14a, 0, .2, 0, 16), sph(.36, 0xff8ab0, 0, .42, 0, 1, .45, 1), sph(.1, 0xe2364a, 0, .66, 0)]); m.position.set(x, .35, -89.6); J.root.add(m); return m; });
+    J.help = `Les crabes veulent les ${cakes} gâteaux de Grand-mère !\nArrose-les pour les repousser. Tiens bon jusqu’au dernier des ${TOTAL}.\nSurveille ta réserve d’eau.`;
+    return (dt, time) => {
+      if (spawned < TOTAL && (next -= dt) <= 0) {
+        spawned++; next = Math.max(.55, 2.1 - spawned * .085); const big = spawned % 7 === 0, m = crab(big);
+        m.position.set(-6.5 + r() * 13, .0, -104 - r() * 4);
+        let hp = big ? 6 : 2;
+        const t = add(m, big ? 1.2 : .85, tt => { hp--; m.position.z -= .8; splash(m.position.x, m.position.z, .4); if (hp <= 0) { kill(tt); m.removeFromParent(); api.score++; SFX.pop(); SFX.coin(api.score % 6); burst(m.position, 16, 0xff7a4a); } }, .6);
+        t.speed = (big ? 1.25 : 1.9) + spawned * .045;
+        if (spawned === 8 || spawned === 16) jeuMsg('Une nouvelle vague !', 1.4);
+      }
+      for (const t of [...targets]) {
+        const p = t.m.position, dx = -p.x * .0 - p.x, dz = -89.6 - p.z, d = Math.hypot(dx, dz);
+        p.x += dx / d * t.speed * dt; p.z += dz / d * t.speed * dt; p.y = Math.abs(Math.sin(time * 9 + p.x)) * .18; t.m.rotation.y = Math.atan2(dx, dz) + Math.sin(time * 7 + p.z) * .25;
+        if (Math.random() < dt * 4) addRipple(p.x, p.z, 1);
+        if (d < 1.7) { kill(t); t.m.removeFromParent(); cakes--; if (cakeM[cakes]) cakeM[cakes].visible = false; SFX.bad(); jeuMsg('Un gâteau en moins !', 1.2); api.score++; }
+      }
+      jeuHud(`🦀 ${api.score}/${TOTAL}  ·  ${'🍰'.repeat(Math.max(0, cakes))}`, api.score / TOTAL);
+      if (cakes <= 0) finJeu(false, 'Les crabes ont tout mangé. Repousse d’abord les plus proches !'); else if (api.score >= TOTAL) finJeu(true, 'Les gâteaux sont sauvés. On en partage un ?');
+    };
+  };
+  G_.dent = () => {
+    const N = 10;
+    const k = WORLDS.mangrove.croc(); k.group.scale.setScalar(1.8); k.group.position.set(0, -.55, -103); J.root.add(k.group);
+    const jaw = k.group.userData.jaw; let cyc = 0, open = 1, warned = 0;
+    for (let i = 0; i < N; i++) {
+      const side = i % 2 ? 1 : -1, j = i / 2 | 0;
+      const m = jMesh([sph(.42, 0x9a4ad0, 0, 0, 0), sph(.18, 0x7a2ab0, .3, .25, 0), sph(.16, 0x7a2ab0, -.32, .15, .1), sph(.13, 0xffffff, -.14, .12, .36), sph(.13, 0xffffff, .14, .12, .36), sph(.06, 0x17110c, -.14, .12, .48), sph(.06, 0x17110c, .14, .12, .48)]);
+      m.position.set(side * (1.15 - j * .11), .85, -103 + (2.35 + j * .42) * 1.8);
+      let hp = 5; const t = add(m, .45, tt => { hp--; m.scale.multiplyScalar(.88); burst(m.position, 6, 0xc98aff, { size: .18 }); if (hp <= 0) { m.visible = false; kill(tt); api.score++; SFX.coin(api.score % 6); SFX.pop(); } });
+      t.base = m.position.clone(); t.ph = r() * TAU; t.shield = () => open < .45;
+    }
+    J.help = `Brosse les microbes des dents de Monsieur Croque !\nVise quand sa gueule est ouverte.\nQuand il la referme, l’eau rebondit.`;
+    J.shut = () => open < .45;
+    return (dt, time) => {
+      cyc += dt; const c = cyc % 5.6; open = damp(open, c < 4 ? 1 : 0, 9, dt);
+      k.pose(dt); jaw.rotation.x = -.04 - open * 1.02;
+      if (c > 3.3 && c < 4 && warned < (cyc / 5.6 | 0) + 1) { warned++; jeuMsg('« Je fatigue… je referme ! »', 1); }
+      for (const t of targets) { t.m.visible = open > .3; t.m.position.y = t.base.y + Math.abs(Math.sin(time * 3 + t.ph)) * .2; }
+      jeuHud(`🦷 Microbes ${api.score}/${N}`, api.score / N);
+      if (api.score >= N) finJeu(true, '« Aaaah. Des dents toutes neuves ! »');
+    };
+  };
+  G_.lanternes = () => {
+    const spots = [[-5.4, -94], [-2, -92], [2.2, -93], [5.6, -95], [-4, -101], [0, -103], [4.2, -101]], N = spots.length, TIME = 11;
+    const list = spots.map(([x, z], i) => {
+      const g = new THREE.Group(), h = i < 4 ? 1.3 + (i % 2) * .4 : 4.6;
+      g.add(jMesh([cyl(.08, .12, h + 1, 0x4f8a44, 0, h / 2 - .5, 0, 7), pc(new THREE.CylinderGeometry(1, 1, .08, 16), 0x3f8a5a, 0, .04, 0)]));
+      const off = jMesh([sph(.62, 0x5a4a7a, 0, h, 0, 1, 1.2, 1), cyl(.3, .3, .14, 0x3a2416, 0, h + .75, 0)]);
+      const on = new THREE.Mesh(merge([sph(.68, 0xffd479, 0, h, 0, 1, 1.2, 1), cyl(.3, .3, .14, 0x3a2416, 0, h + .8, 0)]), glowM); on.visible = false; g.add(off, on); g.position.set(x, 0, z); J.root.add(g);
+      const q = { on, off, left: 0, x, z, h };
+      add(g, .75, () => { if (q.left <= 0) { SFX.note(330 + i * 55); burst(V1.set(x, h, z), 16, 0xfff2a8, { g: 1 }); } q.left = TIME; }, h).q = q;
+      return q;
+    });
+    J.help = `Allume les ${N} lanternes d’un jet d’eau : elles sont magiques.\nChacune s’éteint au bout de ${TIME} secondes.\nIl faut qu’elles brillent toutes en même temps !`;
+    return dt => {
+      let lit = 0;
+      for (const q of list) { q.left -= dt; const on = q.left > 0; q.on.visible = on && (q.left > 2.5 || Math.sin(q.left * 16) > 0); q.off.visible = !q.on.visible; if (on) { lit++; if (Math.random() < dt * 2) emit(q.x, q.h, q.z, { spread: 2, vy: .7, life: 2, size: .16, color: 0xf6ff7a }); } }
+      jeuHud(`🏮 ${lit}/${N} allumées`, lit / N);
+      if (lit >= N) finJeu(true, 'Toute la mare s’illumine. Les lucioles accourent !');
+    };
+  };
+
+  const step = G_[mode]();
+  J.state_ = api;
+  J.update = (dt, time) => {
+    const play = J.state === 'play';
+    /* la loutre sur son radeau, tournée vers ce qu'elle vise */
+    mouth.set(B.x + Math.sin(yaw) * 1.5, 1.35, B.z + Math.cos(yaw) * 1.5);
+    if (held) { aimAt(held.x, held.y); yaw = Math.PI + clamp(angDiff(Math.PI, Math.atan2(aim.x - B.x, aim.z - B.z)), -.8, .8); }
+    player.pos.set(B.x, .25, B.z);
+    pose3(player.otter, B.x, .25, B.z, yaw, held ? clamp(-(aim.y - 1.3) * .03, -.3, .1) : 0, { upright: false, talking: !!held }, dt);
+    comps.forEach((c, i) => { const x = i ? -3.6 : 3.6, z = -83.4; c.pos.set(x, -.1, z); pose3(c.o, x, -.1 + Math.sin(time * 2 + i) * .04, z, Math.PI + (i ? .25 : -.25), 0, { swim: true, surface: true }, dt); });
+    cool -= dt;
+    if (play && held && cool <= 0 && water > .03) { cool = .11; water -= .022; spit(); if (water <= .03) jeuMsg('Plus d’eau ! Lâche pour remplir.', 1.2); }
+    if (!held) water = Math.min(1, water + dt * .75); else water = Math.min(1, water + dt * .06);
+    jeuEl.style.setProperty('--eau', water);
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i]; d.t += dt; let done = d.t > d.max;
+      const n = 3;
+      for (let k = 0; k < n && !done; k++) {
+        d.v.y -= d.g * dt / n; d.m.position.addScaledVector(d.v, dt / n);
+        for (const t of targets) { if (t.shield?.()) continue; if (d.m.position.distanceTo(world(t, V1)) < t.r + .22) { burst(d.m.position, 4, 0xdff8ff, { size: .14, vy: 2 }); t.on(t); done = true; break; } }
+        if (d.m.position.y < 0) { addRipple(d.m.position.x, d.m.position.z, .8); done = true; }
+      }
+      if (Math.random() < dt * 30) emit(d.m.position.x, d.m.position.y, d.m.position.z, { life: .25, size: .16, color: 0xdff8ff, alpha: .7 });
+      if (done) { d.m.removeFromParent(); drops.splice(i, 1); }
+    }
+    for (const t of targets) { world(t, V1); if (dt > 0) t.vel.copy(V1).sub(t.last).divideScalar(dt).clampLength(0, 8); t.last.copy(V1); }
+    if (play) { step(dt, time); jq('#jeuEau s').style.width = water * 100 + '%'; }
+  };
+  const gauge = document.createElement('div'); gauge.id = 'jeuEau'; gauge.innerHTML = '<span>💧</span><i><s></s></i>'; jeuEl.appendChild(gauge);
+  J.stop = () => gauge.remove();
+};
+document.head.appendChild(document.createElement('style')).textContent = `#jeuEau{position:absolute;left:50%;bottom:calc(var(--sb) + 16px);transform:translateX(-50%);display:flex;gap:6px;align-items:center;pointer-events:none}
+#jeuEau i{width:150px;height:12px;border-radius:8px;background:rgba(0,0,0,.4);overflow:hidden;border:1px solid rgba(255,255,255,.5)}#jeuEau s{display:block;height:100%;background:linear-gradient(90deg,#4fd0f0,#c8f6ff)}`;
+
+/* ============================================================
+   LE VOL (ciel) : on vole entre les îles
+   o.mode : anneaux | moutons | poste | course | etoiles | constellation
+   ============================================================ */
+JEUX.vol = (J, o) => {
+  const mode = o.mode, r = rng(mode.length * 13 + 5);
+  const P = { p: new THREE.Vector3(0, 7, 18), yaw: Math.PI, vy: 0, v: 13, boost: 0, bank: 0 };
+  const fwd = new THREE.Vector3(), trail = [];
+  const floorAt = (x, z) => { const h = heightAt(x, z); return h > -10 ? h : -14; };
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const ringMesh = (p, color) => {
+    const G1 = [paint(new THREE.TorusGeometry(2.5, .22, 8, 36), color)];
+    for (let k = 0; k < 14; k++) { const a = k / 14 * TAU; G1.push(sph(.34, k % 2 ? 0xffffff : color, Math.cos(a) * 2.5, Math.sin(a) * 2.5, 0, 1, 1, 1, 8, 6)); }
+    const m = new THREE.Mesh(merge(G1), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x6a4a2a })); m.position.copy(p); J.root.add(m); return m;
+  };
+  let target = null, step = () => { };
+  const G_ = {};
+  const rings_ = (pts, cols) => pts.map((p, i) => { const m = ringMesh(p, cols[i % cols.length]); const n = pts[i + 1] || p.clone().multiplyScalar(2).sub(pts[i - 1]); m.rotation.y = Math.atan2(n.x - p.x, n.z - p.z); return m; });
+  G_.anneaux = () => {
+    const pts = [V3(0, 7, 2), V3(4, 9, -18), V3(14, 12, -34), V3(14, 15, -52), V3(6, 19, -70), V3(-10, 17, -82), V3(-30, 13, -80), V3(-46, 10, -62), V3(-56, 8, -36), V3(-50, 8, -14), V3(-32, 8, -2), V3(-12, 7, 8)];
+    const list = rings_(pts, [0xff7fa8, 0xffd24a, 0x7fd6e8, 0x9be27e]); let i = 0;
+    J.help = `Ton doigt dirige : gauche, droite, monter, descendre.\n« Ailes » donne un coup d’accélérateur.\nPasse dans les ${pts.length} anneaux.`;
+    J.next = () => pts[i];
+    return () => {
+      list.forEach((m, k) => { m.visible = k >= i && k < i + 3; m.scale.setScalar(k === i ? 1 + Math.sin(J.t * 6) * .07 : .8); });
+      target = pts[i];
+      if (target && P.p.distanceTo(target) < 3.4) { burst(target, 24, 0xffd479, { vr: 7 }); i++; SFX.coin(i % 6); if (i >= pts.length) { list.forEach(m => m.visible = false); finJeu(true, `Tu voles ! ${Math.round(J.t)} secondes pour ton premier tour.`); } }
+      jeuHud(`⭕ ${i}/${pts.length}`, i / pts.length);
+    };
+  };
+  G_.course = () => {
+    const pts = [V3(8, 8, -4), V3(34, 10, -18), V3(56, 9, -28), V3(56, 14, -56), V3(46, 16, -76), V3(28, 20, -90), V3(12, 24, -110), V3(-10, 26, -122), V3(-26, 18, -100), V3(-18, 16, -72), V3(8, 16, -70), V3(8, 12, -42), V3(0, 7, -8)];
+    const list = rings_(pts, [0xffd24a, 0xc9a2ff]); let i = 0;
+    const k = new Otter(KOTARO_LOOK); J.root.add(k.group);
+    const path = [P.p.clone().add(V3(4, 0, 0)), ...pts]; let kd = 0, kseg = 0; const kp = path[0].clone();
+    J.help = 'Course d’anneaux contre Kotaro !\nTouche « Ailes » dès que tu peux pour aller plus vite.';
+    J.next = () => pts[i];
+    return dt => {
+      list.forEach((m, n) => { m.visible = n >= i && n < i + 3; m.scale.setScalar(n === i ? 1 + Math.sin(J.t * 6) * .07 : .8); });
+      target = pts[i];
+      if (J.t > .8) { let move = (J.t < 25 ? 12.3 : 12.9) * dt; while (move > 0 && kseg < path.length - 1) { const l = path[kseg].distanceTo(path[kseg + 1]), rest = l - kd; if (move < rest) { kd += move; move = 0; } else { move -= rest; kd = 0; kseg++; } } }
+      if (kseg < path.length - 1) kp.lerpVectors(path[kseg], path[kseg + 1], kd / path[kseg].distanceTo(path[kseg + 1]));
+      const n = path[Math.min(kseg + 1, path.length - 1)];
+      pose3(k, kp.x + 1.8, kp.y - .6, kp.z, Math.atan2(n.x - kp.x, n.z - kp.z), 0, { slide: true, speed: 12 }, dt);
+      if (Math.random() < dt * 20) emit(kp.x + 1.8, kp.y, kp.z, { spread: .6, life: .8, size: .2, color: 0xc9a2ff });
+      if (target && P.p.distanceTo(target) < 3.4) { burst(target, 24, 0xffd479, { vr: 7 }); i++; SFX.coin(i % 6); if (i >= pts.length) return finJeu(true, '« Le vent était contre moi. Il est toujours contre moi. »'); }
+      if (kseg >= path.length - 1) return finJeu(false, 'Kotaro a fini avant toi. Utilise tes coups d’ailes !');
+      jeuHud(`⭕ ${i}/${pts.length}  ·  😼 ${Math.min(kseg, pts.length)}`, i / pts.length);
+    };
+  };
+  G_.moutons = () => {
+    const spots = [V3(-20, 7, -2), V3(-40, 9, 6), V3(-66, 7, -2), V3(-72, 10, -28), V3(-48, 12, -38), V3(-22, 11, -30), V3(2, 9, -26), V3(20, 8, -4)];
+    const PEN_ = V3(-58, 6, -16), sheep = spots.map(p => { const m = WORLDS.ciel.sheep(); m.scale.setScalar(1.6); m.position.copy(p); J.root.add(m); return { m, home: p.clone(), follow: false, done: false }; });
+    const pen = ringMesh(PEN_, 0x9be27e); pen.scale.setScalar(1.7); pen.rotation.y = Math.PI / 2;
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x9be27e, transparent: true, opacity: .14, side: THREE.DoubleSide, depthWrite: false })); beam.position.copy(PEN_).y += 22; J.root.add(beam);
+    P.p.set(-6, 9, 8); P.yaw = -Math.PI / 2;
+    let done = 0;
+    J.help = `Les moutons-nuages se sont éparpillés !\nTouche-les en volant : ils te suivent.\nRamène-les dans le grand anneau vert. Il y en a ${spots.length}.`;
+    J.next = () => { const loose = sheep.filter(s => !s.done && !s.follow); if (!loose.length || trail.length >= 4) return PEN_; return loose.reduce((a, b) => a.m.position.distanceTo(P.p) < b.m.position.distanceTo(P.p) ? a : b).m.position; };
+    return dt => {
+      for (const s of sheep) {
+        if (s.done) { s.m.position.lerp(V1.copy(PEN_).add(V2.set(Math.sin(s.k * 2.4) * 4, -3.6, Math.cos(s.k * 2.4) * 4)), 1 - Math.exp(-3 * dt)); continue; }
+        if (!s.follow) { s.m.position.y = s.home.y + Math.sin(J.t * 2 + s.home.x) * .5; s.m.rotation.y += dt * .5; if (P.p.distanceTo(s.m.position) < 3.6) { s.follow = true; trail.push(s); SFX.peep(); jeuMsg('🐑 Bêê !', .7); } }
+      }
+      let prev = P.p;
+      for (const s of trail) { V1.copy(s.m.position).sub(prev); const d = V1.length(); if (d > 2.6) s.m.position.addScaledVector(V1, -(d - 2.6) / d * Math.min(1, dt * 8)); s.m.rotation.y = P.yaw; prev = s.m.position; }
+      if (P.p.distanceTo(PEN_) < 5.2 && trail.length) { for (const s of trail) { s.done = true; s.follow = false; s.k = done++; } trail.length = 0; SFX.win(); burst(PEN_, 40, 0xffffff, { vr: 8, size: .35 }); jeuMsg('Au bercail !', 1.2); }
+      target = J.next(); beam.visible = trail.length > 0;
+      jeuHud(`🐑 ${done}/${sheep.length}${trail.length ? `  ·  ${trail.length} te suivent` : ''}`, done / sheep.length);
+      if (done >= sheep.length) finJeu(true, 'Tous les moutons sont rentrés. Nimbus peut dormir.');
+    };
+  };
+  G_.poste = () => {
+    const spots = [[16, 8], [-58, -8], [-36, -84], [8, -70], [46, -76], [56, -20]], TIME = 100;
+    const boxes = spots.map(([x, z]) => {
+      const y = floorAt(x, z), m = jMesh([cyl(.18, .18, 2, 0x7a5338, 0, 1, 0), boxg(1.6, 1.2, 1.1, 0xe2483c, 0, 2.4, 0), cyl(.55, .55, 1.6, 0xe2483c, 0, 3, 0, 16, 0, 0, Math.PI / 2), boxg(.9, .1, .1, 0xfff2c8, 0, 2.6, .58), boxg(.1, .9, .1, 0xffd23e, .9, 3.2, 0), boxg(.6, .4, .06, 0xffd23e, 1.15, 3.5, 0)]); m.position.set(x, y, z); J.root.add(m);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 30, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false })); beam.position.set(x, y + 18, z); J.root.add(beam);
+      return { p: V3(x, y + 2.8, z), beam, done: false };
+    });
+    const clouds = [[-20, 10, -14], [-44, 11, -46], [-14, 13, -68], [26, 15, -76], [44, 13, -48], [30, 9, -12]].map(([x, y, z], i) => {
+      const m = jMesh([sph(2.4, 0x4a4468, 0, 0, 0, 1.3, .8, 1, 14, 10), sph(1.8, 0x5a547a, 2.2, -.3, .4), sph(1.6, 0x3a3456, -2.3, -.2, -.3), sph(1.5, 0x5a547a, .4, 1.3, 0), pc(new THREE.ConeGeometry(.35, 2, 4), 0xffe27a, .5, -2.4, .6, 1, 1, .4, Math.PI, 0, .3)], feltM, false); J.root.add(m); return { m, x, y, z, i, cd: 0 };
+    });
+    let n = 0, left = TIME;
+    J.help = `Porte le courrier dans les ${spots.length} boîtes aux lettres des îles.\nDescends en piqué sur chacune.\nContourne les nuages d’orage. Tu as ${TIME} secondes.`;
+    J.next = () => { const l = boxes.filter(b => !b.done); return l.length ? l.reduce((a, b) => a.p.distanceTo(P.p) < b.p.distanceTo(P.p) ? a : b).p : null; };
+    return dt => {
+      left -= dt;
+      for (const c of clouds) {
+        c.m.position.set(c.x + Math.sin(J.t * .5 + c.i * 2) * 9, c.y + Math.sin(J.t + c.i) * 1.5, c.z + Math.cos(J.t * .4 + c.i) * 6); c.cd -= dt;
+        if (c.cd <= 0 && P.p.distanceTo(c.m.position) < 4.2) { c.cd = 2.5; P.v = 3; P.vy = -7; P.boost = 0; left -= 4; SFX.bad(); jeuMsg('⚡ Bzzt ! −4 s', 1); burst(P.p, 30, 0xffe27a, { vr: 9 }); }
+        if (Math.random() < dt * 3) emit(c.m.position.x + rr(-3, 3), c.m.position.y - 2, c.m.position.z + rr(-2, 2), { vy: -5, life: .7, size: .14, color: 0x9fc8ff });
+      }
+      for (const b of boxes) if (!b.done && Math.hypot(P.p.x - b.p.x, P.p.z - b.p.z) < 3.4 && P.p.y - b.p.y < 3.6 && P.p.y - b.p.y > -3) { b.done = true; b.beam.visible = false; n++; SFX.coin(n); jeuMsg('✉️ Livré !', 1); burst(b.p, 24, 0xfff2c8, { vr: 6 }); }
+      target = J.next();
+      jeuHud(`✉️ ${n}/${spots.length}  ·  ⏳ ${Math.ceil(Math.max(0, left))} s`, n / spots.length);
+      if (n >= spots.length) finJeu(true, 'Tout le ciel a reçu son courrier.'); else if (left <= 0) finJeu(false, `${n} lettres sur ${spots.length}. Vise d’abord les îles voisines.`);
+    };
+  };
+  G_.etoiles = () => {
+    const GOAL = 14, TIME = 70; let n = 0, left = TIME, next = 0;
+    const shapeG = merge([0, 1, 2, 3, 4].map(i => { const a = i / 5 * TAU; return pc(new THREE.ConeGeometry(.45, 1.3, 4), 0xfff2a8, Math.sin(a) * .7, Math.cos(a) * .7, 0, 1, 1, .5, 0, 0, -a); }).concat(sph(.55, 0xffffff, 0, 0, 0, 1, 1, .6)));
+    const stars = [];
+    P.p.set(0, 14, 0);
+    J.help = `Les étoiles filantes pleuvent !\nAttrapes-en ${GOAL} en ${TIME} secondes avant qu’elles filent.`;
+    J.next = () => stars.length ? stars.reduce((a, b) => a.m.position.distanceTo(P.p) < b.m.position.distanceTo(P.p) ? a : b).m.position : null;
+    return dt => {
+      left -= dt;
+      if ((next -= dt) <= 0 && stars.length < 5) {
+        next = .7; const a = P.yaw + (r() - .5) * 1.5, d = 26 + r() * 16, m = new THREE.Mesh(shapeG, glowM);
+        const x = P.p.x + Math.sin(a) * d, z = P.p.z + Math.cos(a) * d; m.position.set(x, clamp(P.p.y + (r() - .5) * 12, 6, 34), z); J.root.add(m);
+        stars.push({ m, v: V3((r() - .5) * 5, -.6 - r(), (r() - .5) * 5), life: 11 });
+      }
+      for (let i = stars.length - 1; i >= 0; i--) {
+        const s = stars[i]; s.life -= dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.z += dt * 3; s.m.rotation.y = P.yaw;
+        if (Math.random() < dt * 25) emit(s.m.position.x, s.m.position.y, s.m.position.z, { spread: .5, life: 1, size: .22, color: 0xffe27a });
+        const got = P.p.distanceTo(s.m.position) < 3.2;
+        if (got) { n++; SFX.coin(n % 6); SFX.note(440 + n * 30); burst(s.m.position, 20, 0xfff2a8, { vr: 7 }); }
+        if (got || s.life <= 0 || s.m.position.distanceTo(P.p) > 70) { s.m.removeFromParent(); stars.splice(i, 1); }
+      }
+      target = J.next();
+      jeuHud(`🌠 ${n}/${GOAL}  ·  ⏳ ${Math.ceil(Math.max(0, left))} s`, n / GOAL);
+      if (n >= GOAL) finJeu(true, 'Tes poches brillent : quatorze étoiles !'); else if (left <= 0) finJeu(false, `${n} étoiles sur ${GOAL}. Encore !`);
+    };
+  };
+  G_.constellation = () => {
+    /* une grande étoile tracée d'un seul coup d'aile, vue du dessus */
+    const c = V3(0, 24, -52), R1 = 34, pts = [];
+    const tip = i => V3(c.x + Math.sin(i * TAU / 5) * R1, c.y, c.z - Math.cos(i * TAU / 5) * R1);
+    [0, 2, 4, 1, 3, 0].forEach((k, i, a) => { pts.push(tip(k)); if (i < a.length - 1) pts.push(tip(k).lerp(tip(a[i + 1]), .5)); });
+    const orbs = pts.map(p => { const m = new THREE.Mesh(merge([sph(.9, 0xfff2a8, 0, 0, 0)]), glowM); m.position.copy(p); J.root.add(m); return m; });
+    const lineM = new THREE.MeshBasicMaterial({ color: 0xffe9a0 }); let i = 0, show = 0;
+    P.p.set(0, 24, -6);
+    J.help = 'Dessine dans le ciel la maison de la petite étoile.\nSuis les lumières une à une : derrière toi, un trait d’or apparaît.';
+    J.next = () => pts[i];
+    return dt => {
+      target = pts[i];
+      orbs.forEach((m, k) => { m.scale.setScalar(k === i ? 1.5 + Math.sin(J.t * 6) * .3 : k < i ? .8 : .55); m.visible = k <= i + 2 || k < i; });
+      if (target && P.p.distanceTo(target) < 4) {
+        burst(target, 30, 0xfff2a8, { vr: 9 }); SFX.note(330 * Math.pow(1.06, i * 2));
+        if (i > 0) { const a = pts[i - 1], b = pts[i], m = new THREE.Mesh(new THREE.CylinderGeometry(.28, .28, a.distanceTo(b), 8), lineM); m.position.copy(a).lerp(b, .5); m.quaternion.setFromUnitVectors(V3(0, 1, 0), b.clone().sub(a).normalize()); J.root.add(m); }
+        i++; if (i >= pts.length) { J.shown = true; finJeu(true, 'Regarde… son étoile brille en entier !'); }
+      }
+      jeuHud(`✨ ${i}/${pts.length}`, i / pts.length);
+    };
+  };
+
+  step = G_[mode]();
+  J.P = P; J.fov = 68; J.follow = 7;
+  J.ptr = (type, x, y, id) => J.stick.ptr(type, x, y, id);
+  jeuButton('Ailes');
+  let flapT = 0;
+  J.act = () => { if (flapT > 0) return; flapT = 1.3; P.boost = 1; SFX.slide(); burst(P.p, 16, 0xffffff, { g: 0, vr: 4, vy: .5, size: .3 }); };
+  J.update = (dt, time) => {
+    const play = J.state === 'play'; flapT -= dt;
+    const s = play ? J.stick.get() : { x: 0, y: 0 };
+    if (play && (jKeys.has('Space') || jKeys.has('KeyE'))) J.act();
+    jq('#jeuAct').style.opacity = flapT > 0 ? .5 : 1;
+    P.boost = Math.max(0, P.boost - dt * .8);
+    P.v = damp(P.v, play ? 13 + P.boost * 9 : J.state === 'intro' ? 0 : 6, 2.5, dt);
+    P.yaw -= s.x * 2.1 * dt; P.vy = damp(P.vy, s.y * 9.5, 6, dt);
+    /* trop loin : le vent ramène vers les îles */
+    const dx = -P.p.x, dz = -58 - P.p.z; if (Math.hypot(dx, dz) > 96) P.yaw += clamp(angDiff(P.yaw, Math.atan2(dx, dz)), -1, 1) * 2.4 * dt;
+    P.bank = damp(P.bank, s.x * .5, 6, dt);
+    fwd.set(Math.sin(P.yaw), 0, Math.cos(P.yaw));
+    P.p.addScaledVector(fwd, P.v * dt); P.p.y += P.vy * dt;
+    const low = floorAt(P.p.x, P.p.z) + 1.2; if (P.p.y < low) { P.p.y = damp(P.p.y, low, 12, dt); P.vy = Math.max(0, P.vy); }
+    P.p.y = clamp(P.p.y, -9, 40);
+    player.pos.copy(P.p);
+    pose3(player.otter, P.p.x, P.p.y, P.p.z, P.yaw, -P.vy * .05, { slide: true, speed: P.v }, dt, P.bank);
+    comps.forEach((c, i) => { const k = i ? -1 : 1; V1.copy(P.p).addScaledVector(fwd, -4.2 - i * .8); V1.x += fwd.z * k * 3; V1.z -= fwd.x * k * 3; V1.y += .4 + Math.sin(time * 2 + i * 2) * .4; c.pos.lerp(V1, c.pos.distanceTo(V1) > 30 ? 1 : 1 - Math.exp(-5 * dt)); pose3(c.o, c.pos.x, c.pos.y, c.pos.z, P.yaw, -P.vy * .04, { slide: true, speed: 10 }, dt, P.bank * .8); });
+    if (play && Math.random() < dt * 30) emit(P.p.x - fwd.x * 1.4, P.p.y + .2, P.p.z - fwd.z * 1.4, { spread: .8, life: .8 + P.boost, size: .16 + P.boost * .15, color: pick([0xffffff, 0xfff2a8, 0xc9a2ff]), alpha: .7 });
+    if (play) step(dt, time);
+    jeuArrow(play ? target : null);
+  };
+  J.camera = (pos, look) => {
+    if (J.shown) { pos.set(0, 120, -20); look.set(0, 20, -53); return; }
+    fwd.set(Math.sin(P.yaw), 0, Math.cos(P.yaw));
+    pos.copy(P.p).addScaledVector(fwd, -10.5); pos.y += 4.2 - P.vy * .12;
+    look.copy(P.p).addScaledVector(fwd, 7); look.y += .6 + P.vy * .25;
+  };
+};
+
+/* ===== Les cousines : les autres espèces de loutres =====
+   Faits tirés surtout du groupe spécialiste des loutres de l'UICN (otterspecialistgroup.org).
+   Chacune raconte trois choses puis pose une devinette ; la bonne réponse la colle dans le Carnet.
+   quiz : [question, bonne réponse, mauvaise, mauvaise] */
+const COUSINES = {
+  erable: { w: 'neige', nom: 'Érable', esp: 'Loutre de rivière d’Amérique du Nord', latin: 'Lontra canadensis', uicn: 'pas menacée', where: 'près de la piste de luge', x: 18, z: -27,
+    look: { fur: 0x5a3d2c, cream: 0xc9b9a0, paw: 0x2e2019, scale: 1.32, scarf: 0xc23b30 },
+    facts: ['Je reste active tout l’hiver, même quand la neige est très profonde.', 'Je fais un bond, puis une longue glissade sur le ventre : sur la neige dure, je dépasse les 20 km/h !', 'Chez nous, les grands de l’an dernier restent parfois pour aider avec les petits.'],
+    quiz: ['À ton avis, pourquoi je glisse sur le ventre ?', 'Pour aller vite sans me fatiguer', 'Pour me gratter le nombril', 'Parce que je ne sais pas marcher'] },
+  galet: { w: 'neige', nom: 'Galet', esp: 'Loutre de mer', latin: 'Enhydra lutris', uicn: 'en danger', where: 'sur le lac gelé, dans un trou d’eau', x: -40, z: 16, r: 6, fixed: true, state: { swim: true, surface: true, back: true, juggle: true }, yaw: 2.2, top: 1.7,
+    look: { fur: 0x3b2b22, cream: 0x6e5646, paw: 0x241a14, scale: 1.5 }, tint: 'mer',
+    facts: ['Je n’ai pas de couche de graisse : c’est ma fourrure qui me tient chaud. C’est la plus épaisse de tous les mammifères !', 'J’ai une poche de peau sous le bras. J’y range mon caillou préféré, pour casser les coquillages sur mon ventre.', 'Pour dormir sans dériver, on se tient la patte, ou on s’enroule dans les grandes algues.'],
+    quiz: ['Alors, où est-ce que je range mon caillou ?', 'Dans une poche sous le bras', 'Dans ma joue', 'Sous ma queue'] },
+  lucette: { w: 'neige', nom: 'Lucette', esp: 'Loutre d’Europe', latin: 'Lutra lutra', uicn: 'quasi menacée', where: 'à côté de l’auberge', x: 43, z: 21,
+    look: { fur: 0x6e543c, cream: 0xe4d6bd, paw: 0x3a2a1e, scale: 1.28, scarf: 0x2f6fb5 },
+    facts: ['Ma famille vit de l’Irlande jusqu’à la Chine. Il y en a même en France !', 'Je préfère vivre seule, et je sors surtout la nuit.', 'Mes crottes s’appellent des « épreintes ». Elles sentent plutôt bon, et je les pose bien en vue sur des pierres.'],
+    quiz: ['Devine : à quoi me servent mes épreintes ?', 'À dire « ici, c’est chez moi »', 'À faire pousser des fleurs', 'À attirer les papillons'] },
+
+  velours: { w: 'mangrove', nom: 'Velours', esp: 'Loutre à pelage lisse', latin: 'Lutrogale perspicillata', uicn: 'vulnérable', where: 'sur la berge du village', x: -12, z: 50, petits: 2,
+    look: { fur: 0x4a3226, cream: 0xbfa98c, paw: 0x2b1d15, scale: 1.35 }, lisse: true,
+    facts: ['Mon pelage est court et doux comme du velours.', 'Chez nous, on vit en grande famille et on discute beaucoup.', 'En Inde et au Bangladesh, des pêcheurs s’associent à des loutres comme moi pour rabattre les poissons dans leurs filets.'],
+    quiz: ['Comment crois-tu que ma famille pêche ?', 'Tous ensemble, en rabattant les poissons', 'Chacune avec une petite canne', 'En attendant qu’ils sautent'] },
+  mousse: { w: 'mangrove', nom: 'Moustache', esp: 'Loutre de Sumatra', latin: 'Lutra sumatrana', uicn: 'en danger', where: 'cachée sur l’îlot du sud-ouest', x: -39, z: -47,
+    look: { fur: 0x54392a, cream: 0xcbb598, paw: 0x2a1c13, scale: 1.22 }, tint: 'levre', nezpoilu: true,
+    facts: ['Regarde mon nez : il est couvert de poils. Et ma lèvre du dessus est toute blanche.', 'Je suis l’une des loutres les plus rares et les plus discrètes.', 'En 1998, on a annoncé que mon espèce avait disparu. Puis des appareils photo cachés dans la forêt nous ont retrouvées !'],
+    quiz: ['En 1998, qu’est-ce qu’on croyait ?', 'Que mon espèce avait disparu', 'Que j’étais un poisson', 'Que je savais voler'] },
+  nuage: { w: 'mangrove', nom: 'Mbali', esp: 'Loutre du Congo', latin: 'Aonyx congicus', uicn: 'quasi menacée', where: 'près des vasières de Kiko', x: -46, z: 5,
+    look: { fur: 0x473126, cream: 0xf4eee2, paw: 0x2c1f17, scale: 1.48 }, tint: 'congo',
+    facts: ['Je viens d’Afrique centrale. J’ai la tête et le cou tout clairs.', 'Contrairement à toi, je passe beaucoup de temps sur la terre ferme, dans les marais et les forêts.', 'Les scientifiques me connaissent très mal : je suis la loutre d’Afrique la moins étudiée.'],
+    quiz: ['Dans les marais, où vais-je chercher mon dîner ?', 'En fouillant la vase des berges', 'Dans les nids des oiseaux', 'Au marché'] },
+
+  tupi: { w: 'ciel', nom: 'Tupi', esp: 'Loutre géante', latin: 'Pteronura brasiliensis', uicn: 'en danger', where: 'sur l’île du moulin', x: 55, z: -11,
+    look: { fur: 0x5b3a28, cream: 0xf1e3c6, paw: 0x2f1f15, scale: 1.85 }, tint: 'bavette', plate: true,
+    facts: ['Je suis la plus grande des loutres : de la truffe à la queue, je peux dépasser un grand humain !', 'Je vis en Amérique du Sud, en famille bruyante : on joue, on pêche et on dort ensemble.', 'Chacune de nous a une tache claire sur la gorge, différente de toutes les autres.'],
+    quiz: ['Comment les savants nous reconnaissent-ils une par une ?', 'À la tache sur notre gorge', 'À la couleur de nos yeux', 'À notre prénom brodé'] },
+  longue: { w: 'ciel', nom: 'Rio', esp: 'Loutre à longue queue', latin: 'Lontra longicaudis', uicn: 'quasi menacée', where: 'sur la première île', x: 12, z: 3,
+    look: { fur: 0x7a5236, cream: 0xe9d3ae, paw: 0x40291a, scale: 1.38 }, queue: true,
+    facts: ['On me trouve du Mexique jusqu’en Argentine.', 'Je vis au bord de la mer comme dans les montagnes, jusqu’à près de 3 900 mètres !', 'Mon nom savant, longicaudis, parle d’une partie de mon corps.'],
+    quiz: ['À ton avis, que veut dire « longicaudis » ?', 'Longue queue', 'Long museau', 'Longue sieste'] },
+  nahuel: { w: 'ciel', nom: 'Nahuel', esp: 'Loutre du Chili (huillín)', latin: 'Lontra provocax', uicn: 'en danger', where: 'sur le petit îlot de l’ouest', x: -37, z: -86,
+    look: { fur: 0x4d3628, cream: 0xbca488, paw: 0x271b12, scale: 1.26 },
+    facts: ['Je vis au Chili et en Argentine, là où les rives sont pleines de végétation.', 'Je suis très timide : j’évite les villages de pêcheurs.', 'Des saumons venus d’ailleurs ont été relâchés chez moi. Ils prennent la place des petits poissons d’ici.'],
+    quiz: ['De quoi ai-je surtout besoin au bord de l’eau ?', 'D’une végétation bien épaisse', 'D’un parasol', 'D’un grand port animé'] },
+  chungo: { w: 'ciel', nom: 'Chungo', esp: 'Loutre marine (chungungo)', latin: 'Lontra felina', uicn: 'en danger', where: 'sur le petit îlot de l’est', x: 47, z: -77,
+    look: { fur: 0x46332a, cream: 0x8e7660, paw: 0x251a14, scale: 1.18 },
+    facts: ['Je vis sur les côtes rocheuses du Pérou et du Chili, avec les grandes vagues.', 'Je fais mon terrier dans des grottes au ras de l’eau, et je ne m’éloigne presque jamais de la mer.', 'Je suis la plus petite loutre du continent américain. En espagnol, on m’appelle « gato marino ».'],
+    quiz: ['Que veut dire « gato marino » ?', 'Chat de mer', 'Gâteau marin', 'Gardien du phare'] },
+  zuri: { w: 'ciel', nom: 'Zuri', esp: 'Loutre à cou tacheté', latin: 'Hydrictis maculicollis', uicn: 'quasi menacée', where: 'sur les prés, à l’ouest', x: -47, z: -20,
+    look: { fur: 0x46291c, cream: 0xf0dfc2, paw: 0x2a1a10, scale: 1.2 }, tint: 'taches',
+    facts: ['Je vis en Afrique. J’ai des taches claires sur le cou, comme un collier.', 'Je suis une grande joueuse, et une vraie nageuse aux pattes palmées.', 'Chez nous, les petits peuvent rester avec leur maman jusqu’à deux ans.'],
+    quiz: ['Je pêche dans l’eau claire. Comment je repère les poissons ?', 'Avec mes yeux', 'Avec une lampe de poche', 'En les appelant'] },
+  kofi: { w: 'ciel', nom: 'Kofi', esp: 'Loutre à joues blanches', latin: 'Aonyx capensis', uicn: 'quasi menacée', where: 'au sommet, tout au bout', x: 8, z: -126,
+    look: { fur: 0x54382a, cream: 0xf6f0e4, paw: 0x2d1f16, scale: 1.55 }, tint: 'joues',
+    facts: ['Je vis en Afrique, dans les rivières et même au bord de la mer, tant qu’il y a de l’eau douce pas loin.', 'J’ai de grosses dents plates pour broyer les crabes.', 'Dans l’eau trouble, on n’y voit rien. J’ai d’autres moyens !'],
+    quiz: ['Dans l’eau trouble, comment je trouve mon repas ?', 'En tâtant avec mes pattes et mes moustaches', 'Avec des lunettes', 'En demandant mon chemin'] }
+};
+const TOI = { nom: 'Toi !', esp: 'Loutre cendrée, à petites griffes', latin: 'Aonyx cinereus', uicn: 'vulnérable', facts: ['La plus petite de toutes les loutres : quelques kilos seulement.', 'Tes griffes minuscules te font des pattes très adroites, parfaites pour attraper crabes et escargots.', 'Tu vis en famille joueuse. En mangeant les crabes des rizières, ta famille rend service aux cultivateurs.'] };
+const SAVAIS = {
+  neige: ['La loutre de rivière d’Amérique du Nord laisse de longues traces de glissade dans la neige.', 'La loutre de mer passe beaucoup de temps à se toiletter : une fourrure propre tient chaud.', 'La loutre d’Europe marque son territoire avec ses épreintes.'],
+  mangrove: ['Les loutres à pelage lisse chassent souvent en famille.', 'La loutre de Sumatra a été retrouvée grâce à des appareils photo cachés.', 'La loutre cendrée cherche les crabes avec ses pattes, très sensibles.'],
+  ciel: ['La loutre géante a la queue aplatie, comme une rame.', 'La loutre à longue queue est active de jour comme de nuit.', 'Il existe plus d’une douzaine d’espèces de loutres dans le monde.']
+};
+
+/* ---------- le carnet ---------- */
+const carnet = () => mondesRead().carnet || {};
+function stamp(id) { const m = mondesRead(); m.carnet = { ...m.carnet, [id]: 1 }; localStorage.setItem('loutres-mondes', JSON.stringify(m)); }
+const carnetCount = () => 1 + Object.keys(COUSINES).filter(k => carnet()[k]).length;
+const CARNET_N = 1 + Object.keys(COUSINES).length;
+
+/* ---------- les loutres dans le monde ---------- */
+/* retouche des couleurs du pelage selon l'espèce (positions du modèle au repos) */
+function paintCousin(o, kind) {
+  const meshes = o.rig.children.filter(m => m.isSkinnedMesh), old = meshes[0].geometry;
+  const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(old.attributes)) g.setAttribute(n, a); g.setIndex(old.index);
+  const C = Float32Array.from(old.attributes.color.array); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  const P = old.attributes.position, c = new THREE.Color(), t = new THREE.Color();
+  const rules = {
+    mer: (x, y, z) => [smooth(.55, .8, z) * smooth(.55, .7, y) * .85, 0xd8c4a0],
+    congo: (x, y, z) => [smooth(.45, .7, z) * smooth(.5, .66, y) * (z > 1.04 && y > .77 ? .2 : .92), 0xf2ece0],
+    joues: (x, y, z) => [smooth(.55, .8, z) * (1 - smooth(.74, .8, y)) * smooth(.3, .45, y), 0xfbf6ea],
+    levre: (x, y, z) => [smooth(1.02, 1.1, z) * (1 - smooth(.74, .77, y)), 0xffffff],
+    bavette: (x, y, z) => [smooth(.42, .6, z) * (1 - smooth(.66, .74, y)) * smooth(.28, .4, y) * (noise(x * 11 + 3, y * 9 + z * 6) > .38 ? 1 : .15), 0xf8edd0],
+    taches: (x, y, z) => [smooth(.45, .6, z) * (1 - smooth(.68, .76, y)) * smooth(.28, .4, y) * (noise(x * 22 + 7, y * 22 + z * 18) > .56 ? 1 : 0), 0xf7ecd6]
+  };
+  for (let i = 0; i < P.count; i++) {
+    const [k, hex] = rules[kind](P.getX(i), P.getY(i), P.getZ(i)); if (k <= 0) continue;
+    c.setRGB(C[i * 3], C[i * 3 + 1], C[i * 3 + 2]).lerp(t.set(hex), k); C.set([c.r, c.g, c.b], i * 3);
+  }
+  for (const m of meshes) m.geometry = g;
+}
+function makeCousine(d) {
+  const o = new Otter(d.look);
+  if (d.tint) paintCousin(o, d.tint);
+  if (d.lisse) o.setFur(.15);
+  if (d.queue) o.bones.tail2.scale.z = 1.45;
+  if (d.plate) o.bones.tail2.scale.set(1.7, .7, 1.05);
+  if (d.nezpoilu) {
+    const n = o.mouth.position, P = [];
+    for (let i = 0; i < 26; i++) { const a = -1.4 + (i % 13) * .233, h = .02 + (i / 13 | 0) * .022; P.push(limb(n.x + Math.sin(a) * .055, n.y + .09 + h, n.z + .035, n.x + Math.sin(a) * .095, n.y + .105 + h * 1.6, n.z + .05, .006, .002, 0x3a281c, 4)); }
+    const m = new THREE.Mesh(merge(P), otterMat); m.layers.set(1); o.head.add(m);
+  }
+  return o;
+}
+function addCousines() {
+  for (const [id, d] of Object.entries(COUSINES)) {
+    if (d.w !== W.id) continue;
+    const n = addNpc('c_' + id, { cousine: id, name: d.nom, role: d.esp, make: () => makeCousine(d), x: d.x, z: d.z, y: d.state?.swim ? -.07 : undefined, r: d.r, yaw: d.yaw, fixed: d.fixed, state: d.state, pitch: 1.25 - d.look.scale * .25, top: d.top ?? 1.5 * d.look.scale,
+      svg: faceSvg('#d3ecf6', `<circle cx="14" cy="17" r="6" fill="#${d.look.fur.toString(16).padStart(6, '0')}"/><circle cx="46" cy="17" r="6" fill="#${d.look.fur.toString(16).padStart(6, '0')}"/><ellipse cx="30" cy="33" rx="22" ry="20" fill="#${d.look.fur.toString(16).padStart(6, '0')}"/><ellipse cx="30" cy="42" rx="16" ry="11" fill="#${d.look.cream.toString(16).padStart(6, '0')}"/><circle cx="22" cy="29" r="3.4" fill="#17110c"/><circle cx="38" cy="29" r="3.4" fill="#17110c"/><ellipse cx="30" cy="37" rx="5.5" ry="3.6" fill="#241812"/><path d="M25 44q5 4 10 0" stroke="#3a281c" stroke-width="1.8" fill="none"/>`),
+      hello: ['Oh ! Une cousine !'] });
+    if (!d.state) addCollider(n.pos.x, n.pos.z, .4 * d.look.scale);
+    /* des petits autour (ou sur le ventre) */
+    for (let i = 0; i < (d.petits || 0); i++) {
+      const k = new Otter({ ...d.look, scale: d.look.scale * .45 }), x = d.x + (i ? -1.9 : 1.9), z = d.z + 1.1 + i * .5; k.group.position.set(x, floorY(x, z), z); k.group.rotation.y = i ? .8 : -.9; scene.add(k.group);
+      movers.push(dt => { k.group.visible = Math.hypot(player.pos.x - x, player.pos.z - z) < 70; if (k.group.visible) k.pose(dt, { upright: true }); });
+    }
+    if (id === 'galet') {
+      const k = new Otter({ ...d.look, cream: 0x8a7258, scale: .55 }); scene.add(k.group);
+      movers.push((dt, time) => { k.group.visible = n.o.group.visible; if (!k.group.visible) return; const a = n.yaw; k.group.position.set(n.pos.x - Math.sin(a) * .35, .62 + Math.sin(time * 1.6) * .03, n.pos.z - Math.cos(a) * .35); k.group.rotation.y = a + 1.3; k.pose(dt, { curl: true }); });
+    }
+  }
+}
+function cousineTalk(n) {
+  const id = n.cousine, d = COUSINES[id];
+  const quiz = (text) => {
+    const [q, ...a] = d.quiz, answers = a.map((t, i) => [t, i === 0]).sort(() => Math.random() - .5);
+    say(text || q, answers.map(([t, ok]) => [t, () => {
+      if (!ok) return quiz('Hmm, pas tout à fait… ' + q);
+      stamp(id); SFX.win(); toast(`📖 Carnet des loutres : ${carnetCount()}/${CARNET_N}`); refreshCarnet();
+      say(carnetCount() >= CARNET_N ? 'Bravo ! Et tu as rencontré TOUTES les loutres du monde. Ton carnet est complet !' : 'Bravo, c’est ça ! Je me colle dans ton carnet.', [['📖 Voir le carnet', () => { closeDialog(); openCarnet(); }], ['À bientôt', closeDialog, 1]]);
+    }]));
+  };
+  if (!carnet()[id]) lines([`Oh ! Une cousine ! Moi, c’est ${d.nom}, une ${d.esp.toLowerCase()}.`, d.facts[0], d.facts[1], d.facts[2]], [['❓ La devinette', () => quiz(), 1], ['Plus tard', closeDialog]]);
+  else say(pick(['Re-bonjour, cousine !', 'Tu te souviens de moi ?', 'Contente de te revoir !']), [['Raconte-moi encore', () => lines(d.facts, [['Merci !', closeDialog, 1]])], ['📖 Carnet', () => { closeDialog(); openCarnet(); }], ['À bientôt', closeDialog, 1]]);
+}
+
+/* ---------- le carnet à l'écran ---------- */
+function goSee(d) {
+  closePanel();
+  fadeThen(() => {
+    const dx = W.start.x - d.x, dz = W.start.z - d.z, l = Math.hypot(dx, dz) || 1;
+    let x = d.x, z = d.z;
+    /* un point de terre ferme juste à côté d'elle */
+    for (const [k, a] of [4, 5, 3, 6].flatMap(k => [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, 3.14].map(a => [k, a]))) { const g = Math.atan2(dx, dz) + a, px = d.x + Math.sin(g) * k, pz = d.z + Math.cos(g) * k; if (groundAt(px, pz) > -.2) { x = px; z = pz; break; } }
+    Object.assign(player, { speed: 0, vy: 0, fly: null, slideT: 0, mode: 'land' }); player.pos.set(x, floorY(x, z), z); player.yaw = Math.atan2(d.x - x, d.z - z); player.otter.group.rotation.y = player.yaw;
+    cam.yaw = player.yaw + Math.PI + .5; cam.pitch = .28; comps.forEach(resetComp); camTarget.copy(player.pos); updateCamera(.016, 0, true);
+  });
+}
+function openCarnet() {
+  openPanel(b => {
+    el('h2', `📖 Carnet des loutres · ${carnetCount()}/${CARNET_N}`, '', b);
+    const got = carnet(), names = { neige: 'Pays des Neiges', mangrove: 'Mangrove', ciel: 'Îles du Ciel' };
+    const card = (d, known) => {
+      el('h3', `🦦 ${d.esp}`, '', b); el('p', `${d.nom} · ${d.latin} · ${d.uicn === 'pas menacée' ? 'pas menacée' : 'espèce ' + d.uicn} (liste rouge UICN)`, 'jline', b);
+      if (known) for (const f of d.facts) el('p', '• ' + f, 'jline', b);
+    };
+    card(TOI, true);
+    for (const w of [W.id, ...Object.keys(names).filter(k => k !== W.id)]) {
+      el('h2', names[w], '', b).style.marginTop = '18px';
+      for (const [id, d] of Object.entries(COUSINES)) {
+        if (d.w !== w) continue;
+        if (got[id]) card(d, true);
+        else {
+          el('h3', '❔ Une cousine inconnue', '', b); el('p', w === W.id ? 'Elle est ' + d.where + '.' : 'À rencontrer : ' + names[w] + '.', 'jline', b);
+          if (w === W.id) el('button', '🧭 Aller la voir', 'pill', b).onclick = () => goSee(d);
+        }
+      }
+    }
+    el('button', 'Fermer', 'pill', b).onclick = closePanel;
+  });
+}
+function refreshCarnet() { const b = $('bCarnet'); if (b) b.lastElementChild.textContent = `${carnetCount()}/${CARNET_N}`; }
+function carnetButton() {
+  const b = document.createElement('button'); b.className = 'rb'; b.id = 'bCarnet'; b.type = 'button'; b.innerHTML = '📖<span></span>';
+  $('bBag').after(b); b.onclick = openCarnet; refreshCarnet();
 }
 
 setTimeout(init, 60);

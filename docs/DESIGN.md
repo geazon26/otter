@@ -34,10 +34,15 @@ Cible : un jeu cosy, beau, simple à comprendre. Fil rouge : retrouver Aty et Ui
 Ensuite : missions quotidiennes (`DAILY`).
 
 ## Chapitre 2 : les trois mondes
-Aty et Ui accompagnent. Neuf missions par monde, chacun finit par une scène.
+Aty et Ui accompagnent. Sept missions-jeux par monde, puis une scène de fin. Chaque monde a son gameplay :
+- Neige : luge sur le ventre (flocons, course, castors, avalanche) et boules de neige.
+- Mangrove : jet d'eau (carapace, duel, mangues, crabes, dents du crocodile, lanternes).
+- Ciel : vol libre avec capes (anneaux, moutons, poste, course, étoiles, constellation).
+
+On y rencontre 12 cousines loutres (neige : Érable, Galet, Lucette ; mangrove : Velours, Moustache, Mbali ; ciel : Tupi, Rio, Nahuel, Chungo, Zuri, Kofi) ; le Carnet les réunit avec toi (13).
 
 | Monde | Histoire | Ambiance | Personnages |
 |---|---|---|---|
-| Pays des Neiges | La source gelée | heure bleue, aurore, neige, bonnets | Momiji, Saru, Bō l'ours |
+| Pays des Neiges | La source gelée | heure bleue, aurore, neige, bonnets | Momiji, Sensei Kitsu, Bō l'ours |
 | Mangrove | La marée de lumières | couchant, jungle, flamants, colliers de fleurs | Grand-mère Honu, Kiko, le nasique, M. Croque |
 | Îles du Ciel | L'étoile tombée | nuit violette, lune, montgolfières, capes | Tsuki, Nimbus, la Chouette |

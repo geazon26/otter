@@ -115,7 +115,7 @@ const Post = (() => {
       u.uSunS.value.set(tgt.x * .5 + .5, tgt.y * .5 + .5);
       u.uRays.value = under ? 0 : smooth(.35, .9, dir.dot(skyU.uSunDir.value)) * (1 - nightness);
       if (G.started) foc.copy(player.pos); else foc.set(HOME.x - 9, 1.5, HOME.z);
-      finish(camera, camera.position.distanceTo(foc), under ? .35 : G.started ? 1 : .8);
+      finish(camera, camera.position.distanceTo(foc), under ? .35 : G.cine?.type === 'jeu' ? 0 : G.started ? 1 : .8);
     },
     /* scène d'intérieur : décor + halo, sans eau */
     renderInside(sc, cam2) {

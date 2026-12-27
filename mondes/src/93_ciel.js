@@ -96,6 +96,7 @@
   let sky3 = null;
 
   WORLDS.ciel = {
+    sheep,
     icon: '☁️', name: 'Les Îles du Ciel', short: 'Îles du Ciel', chapter: 'L’étoile tombée',
     blurb: 'Une toute petite étoile est tombée dans la rivière. Avec Aty et Ui, monte sur le plus gros nuage et ramène-la chez elle.',
     center: { x: 0, z: -55 }, bounds: 108, start: { x: 2, z: 15, yaw: Math.PI }, tod: .63, dirt: 0xc8a878, spray: 0xffffff, fog: .0038, waterSound: .1,
@@ -181,7 +182,6 @@
       [0xff8f8f, 0xffc978, 0xfff29a, 0xa8e8a0, 0x9fd4ff, 0xc8b0ff].forEach((c, i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(46 - i * 1.1, .55, 6, 80, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .42, depthWrite: false })); m.position.set(12, -12, -150); fxScene.add(m); });
       /* le sommet : un cercle de pierres levées */
       for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + .35; if (Math.cos(a) > .8) continue; const x = TOP[0] + Math.sin(a) * 11.5, z = TOP[1] + Math.cos(a) * 11.5; put([sph(.8, 0x8f86b4, 0, 1.2, 0, .9, 2.1, .7, 10, 8)], x, z, { ry: a, solid: .8 }); const s = new THREE.Mesh(merge([star(.34, 0xfff2a8, .08)]), glowM); s.position.set(x, heightAt(x, z) + 3.4, z); s.rotation.y = a + Math.PI; scene.add(s); }
-      for (let i = 0; i < 5; i++) addFish('volant', POND[0], POND[1], 5.5);
       /* les habitants */
       const [tx, tz] = tsukiSpot();
       addNpc('tsuki', { name: 'Tsuki', role: 'La petite étoile', make: starCritter, x: tx, z: tz, keepY: true, fixed: false, top: 1.3, pitch: 2,
@@ -213,26 +213,18 @@
     },
     onCollect(k) { if (k === 'voile') toast('🪁 Le moulin en sera ravi !'); },
     quests: [
-      { g: 'tsuki', t: 'Le premier courant d’air', type: 'reach', at: { x: 56, z: -18, r: 9 }, how: 'Entre dans le courant d’air à l’est et touche « S’envoler »',
-        intro: ['Ici, on ne nage pas d’une île à l’autre : on s’envole.', 'Entre dans un cercle de vent et laisse-toi porter. Essayons jusqu’au moulin !'], done: ['Waouh, tu voles mieux que moi ! Enfin… mieux que moi en ce moment.', 'Sur les prés, à l’ouest, un berger pourra nous aider.'] },
-      { g: 'nimbus', t: 'Les moutons-nuages', type: 'herd', pen: PEN, animal: sheep, flock: [[-48, -8], [-66, -7], [-49, -27], [-70, -20], [-57, -2]], how: 'Approche les moutons : ils te suivent. Ramène-les dans l’enclos',
-        intro: ['Mes cinq moutons se sont éparpillés. Ramène-les à l’enclos, à l’ouest du pré.', 'Marche près d’eux, ils te suivront.'], done: ['Cinq ! Ou six ? Non, cinq. Merci.', 'Pour monter à l’observatoire, il faut que le moulin tourne. Et il a perdu ses voiles…'] },
-      { g: 'nimbus', t: 'Les voiles du moulin', need: { voile: 3 }, hint: 'Saute sur les nuages moelleux près du moulin : ils rebondissent !',
-        setup() { clearItems('voile'); [[47, -26], [62, -28], [63, -14]].slice(G.bag.voile || 0).forEach(([x, z]) => addItem('voile', x, z, { float: true, auto: true, r: 2.4, y: heightAt(x, z) + 6 })); },
-        intro: ['Trois voiles se sont accrochées au-dessus du moulin, bien haut.', 'Les nuages moelleux font rebondir. Saute dessus !'], done: ['Le moulin tourne ! Le vent monte jusqu’à l’observatoire.', 'Attention à un matou tout noir là-bas. Il lorgne votre amie.'] },
-      { g: 'kotaro', t: 'La course arc-en-ciel', type: 'race', rings: RACE, rival: { name: 'Kotaro', look: KOTARO_LOOK, speed: 7.2 }, how: 'Depuis l’observatoire : joystick à fond, saute et maintiens Sauter pour planer',
-        intro: ['Votre étoile ferait une lampe magnifique. Si je gagne, je la garde une nuit.', 'Rendez-vous à l’observatoire, premier anneau au bord. On plane jusqu’en bas !'], done: ['…J’ai fermé les yeux tout du long.', 'Gardez-la. De toute façon elle m’empêcherait de dormir. La Chouette vous attend là-haut.'] },
-      { g: 'chouette', t: 'Le dîner de la Chouette', need: { volant: 3 }, hint: 'Les poissons volants sautent dans la mare de la première île.',
-        intro: ['Hou-hou. Une étoile égarée. Cela se soigne, mais pas le ventre vide.', 'Trois poissons volants de la mare, en bas. Planer, c’est permis.'], done: ['Délicieux. Maintenant je réfléchis.', 'Voilà : Tsuki a oublié sa chanson. Les cloches du vent la connaissent.'] },
-      { g: 'chouette', t: 'Les cloches du vent', type: 'simon', rounds: [3, 4, 5], how: 'Écoute les cloches puis touche-les dans le même ordre', tod: .72,
-        stones: { at: [12, -68], r: 4.6, n: 5, colors: [0xffd24a, 0xff9ab8, 0x8fe6ff, 0xa8f0a0, 0xc9a2ff], notes: [523, 587, 659, 784, 880], make: c => { const g = new THREE.Group(); g.add(solidMesh([cyl(.07, .07, 2.2, 0xf2dfb4, -.6, 1.1, 0, 8), cyl(.05, .05, .7, 0xf2dfb4, -.3, 2.15, 0, 8, 0, 0, Math.PI / 2)]), new THREE.Mesh(merge([pc(new THREE.ConeGeometry(.55, .9, 18, 1, true), c, 0, 1.55, 0), pc(new THREE.TorusGeometry(.55, .08, 6, 22), c, 0, 1.1, 0, 1, 1, 1, Math.PI / 2), sph(.16, c, 0, .95, 0)]), glowM)); return g; } },
-        intro: ['Les cloches, ici, sur la terrasse. Écoute-les jusqu’au bout.', 'Si tu te trompes, on recommence. Les étoiles ont tout leur temps. Enfin, presque.'], done: ['La voilà, sa chanson ! Tsuki, tu t’en souviens ?'] },
-      { g: 'tsuki', t: 'La poussière d’étoile', need: { poussiere: 5 }, hint: 'Trois sont enfouies (Aty), deux pendent aux arbres de cristal (Ui).',
-        setup() { clearItems('poussiere'); [[-36, -84, 'aty'], [46, -76, 'aty'], [8, 17, 'aty'], [-52, -5, 'ui'], [52, -11, 'ui']].slice(G.bag.poussiere || 0).forEach(([x, z, by]) => addItem('poussiere', x, by === 'ui' ? z + 1.6 : z, by === 'ui' ? { by, y: heightAt(x, z) + 3 } : { by })); },
-        intro: ['Je m’en souviens ! Mais je n’ai plus assez de lumière pour monter.', 'En tombant, j’en ai semé partout : sur les petits îlots, et dans les arbres de cristal.'], done: ['Regardez, je brille ! Rendez-vous au sommet, tout là-haut.', 'La Chouette sait comment me lancer.'] },
-      { g: 'chouette', t: 'Le grand souffle', type: 'hop', at: { x: 0, z: -117, r: 5 }, label: '🌬️ Souffler tous ensemble', how: 'Au sommet, souffle quand le bouton devient vert',
-        hop: { text: 'Avec Aty et Ui : soufflez tous ensemble sous Tsuki !', btn: 'Souffle !', n: 5, yes: ['Elle décolle !', 'Plus haut !', 'Ensemble !', 'Encore un !', 'Ça y est !'], effect() { SFX.pop(); for (let i = 0; i < 50; i++) emit(0, 19 + rr(0, 3), -127, { spread: 2, vr: 2, vy: 6, life: 1.8, size: .2, color: pick([0xfff2a8, 0xbfe8ff, 0xffffff]) }); } },
-        intro: ['Hou. Le sommet, par le dernier courant d’air de l’observatoire.', 'Là-haut, soufflez tous les trois en même temps, cinq fois. Au bon moment !'], done: ['Elle flotte ! Il ne reste plus qu’à lui dire au revoir.'] },
+      { g: 'tsuki', t: 'Les premières ailes', type: 'jeu', jeu: 'vol', o: { mode: 'anneaux' }, how: 'Parle à Tsuki pour revoler',
+        intro: ['Ici, on ne nage pas d’une île à l’autre : on vole.', 'Je vous prête un peu de ma lumière. Vos capes feront le reste. Suivez les anneaux !'], done: ['Waouh, vous volez mieux que moi ! Enfin… mieux que moi en ce moment.', 'Sur les prés, à l’ouest, un berger pourra nous aider.'] },
+      { g: 'nimbus', t: 'Les moutons-nuages', type: 'jeu', jeu: 'vol', o: { mode: 'moutons' }, how: 'Parle à Nimbus pour rassembler le troupeau',
+        intro: ['Mes huit moutons se sont envolés un peu partout.', 'Touchez-les en volant, ils vous suivront. Ramenez-les-moi par le grand anneau.'], done: ['Huit ! Ou neuf ? Non, huit. Merci.', 'La Chouette, à l’observatoire, n’a plus de facteur. Elle aura besoin de vous.'] },
+      { g: 'chouette', t: 'La poste du ciel', type: 'jeu', jeu: 'vol', o: { mode: 'poste' }, how: 'Parle à la Chouette pour reprendre la tournée', tod: .66,
+        intro: ['Hou-hou. Six lettres pour demander à chaque île : « Avez-vous perdu une étoile ? »', 'Portez-les vite. Et gare aux nuages d’orage, ils lisent le courrier des autres.'], done: ['Réponses reçues : personne. C’est donc qu’elle vient de plus haut.', 'Ah, et un matou tout noir a répondu qu’il voulait une lampe…'] },
+      { g: 'kotaro', t: 'La course des vents', type: 'jeu', jeu: 'vol', o: { mode: 'course' }, how: 'Parle à Kotaro pour la revanche',
+        intro: ['Votre étoile ferait une lampe magnifique. Si je gagne, je la garde une nuit.', 'Course en vol, tout autour du ciel. J’ai une cape, moi aussi. Enfin, une nappe.'], done: ['…J’ai fermé les yeux tout du long.', 'Gardez-la. De toute façon elle m’empêcherait de dormir.'] },
+      { g: 'tsuki', t: 'La pluie d’étoiles', type: 'jeu', jeu: 'vol', o: { mode: 'etoiles' }, how: 'Parle à Tsuki pour chasser les étoiles filantes', tod: .88,
+        intro: ['Je n’ai plus assez de lumière pour monter chez moi.', 'Mais ce soir mes cousines filent dans tous les sens. Chacune m’en prêtera un peu !'], done: ['Regardez, je brille !', 'La Chouette sait dessiner le chemin du retour.'] },
+      { g: 'chouette', t: 'La constellation à dessiner', type: 'jeu', jeu: 'vol', o: { mode: 'constellation' }, how: 'Parle à la Chouette pour redessiner l’étoile', tod: .9,
+        intro: ['Hou. Pour rentrer, une étoile doit reconnaître sa maison.', 'Dessinez-la dans le ciel, avec un fil d’or. D’un seul coup d’aile.'], done: ['Magnifique. Elle l’a reconnue.', 'Rendez-vous au sommet, par le dernier courant d’air de l’observatoire.'] },
       { g: 'tsuki', t: 'La constellation', type: 'finale', at: { x: 0, z: -119, r: 7 }, label: '🌟 Dire au revoir à Tsuki', how: 'Au sommet, dis au revoir à Tsuki avec Aty et Ui' }
     ],
     finale: {

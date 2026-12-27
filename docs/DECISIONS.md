@@ -12,3 +12,6 @@
 - La nouvelle présentation vit dans `v2/` : la première édition reste en ligne à la même adresse.
 - Les trois mondes ne doivent pas se ressembler : sol, ciel, couleurs, décor, tenues et interface propres à chacun.
 - Les fanions restent au chapitre 1.
+- Mondes : un gameplay propre à chacun, pas de reprise des missions du chapitre 1 (pêche, crabes, cueillette).
+- Pas de singe dans la neige.
+- Les mondes font découvrir d'autres espèces de loutres, avec des faits vrais.

@@ -25,7 +25,7 @@
 
 `v2/index.html` (édition cousue main) = les mêmes fichiers, remplacés ou complétés par `v2/src/`, plus `v2/page.css`. Voir `CLAUDE.md`.
 
-`mondes/index.html` (chapitre 2) = `10` à `80` utiles de `src/`, habillage de `v2/src/`, puis `mondes/src/` : 90_moteur, 91_neige, 92_mangrove, 93_ciel, 94_ambiance, 99_boot.
+`mondes/index.html` (chapitre 2) = `10` à `80` utiles de `src/`, habillage de `v2/src/`, puis `mondes/src/` : 90_moteur, 91_neige, 92_mangrove, 93_ciel, 94_ambiance, 95_jeux (mini-jeux), 96_cousines (espèces, carnet), 99_boot.
 
 ## Tests
 Depuis la racine :
